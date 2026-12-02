@@ -1,186 +1,402 @@
 package service;
 
-import filehandling.FileManager;
-import java.io.BufferedReader;
-import java.io.FileReader;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Scanner;
-
+import model.ClassSchedule;
 
 public class InstructorService {
 
-    private final FileManager fileManager = new FileManager();
+    private static final Path CLASSES = Paths.get("data", "classes.txt");
+    private static final LocalTime OPENING_TIME = LocalTime.of(7, 0);
+    private static final LocalTime LAST_START_TIME = LocalTime.of(21, 30);
+    private static final LocalTime CLOSING_TIME = LocalTime.of(22, 0);
+    private final String instructorId;
+
+    public InstructorService() {
+        this("");
+    }
+
+    public InstructorService(String instructorId) {
+        this.instructorId = instructorId == null ? "" : instructorId.trim();
+    }
+
+    public String getInstructorId() {
+        return instructorId;
+    }
+
+    public static List<LocalTime> getAvailableSlots(LocalDate date) {
+        List<LocalTime> slots = new ArrayList<>();
+        if (date == null) {
+            return slots;
+        }
+        LocalTime first = OPENING_TIME;
+        if (date.equals(LocalDate.now())) {
+            LocalDateTime earliest = LocalDateTime.now().plusMinutes(30);
+            if (!earliest.toLocalDate().equals(date)) {
+                return slots;
+            }
+            first = ceilToSlot(earliest).toLocalTime();
+        }
+        for (LocalTime slot = first; !slot.isAfter(LAST_START_TIME);
+                slot = slot.plusMinutes(30)) {
+            slots.add(slot);
+        }
+        return slots;
+    }
+
+    public List<LocalTime> getAvailableSlots(LocalDate date, String className,
+            int durationMinutes, String ignoredClassId) {
+        List<LocalTime> available = new ArrayList<>();
+        for (LocalTime slot : getAvailableSlots(date)) {
+            ClassSchedule candidate = new ClassSchedule(
+                    ignoredClassId == null ? "" : ignoredClassId,
+                    className, date, slot, instructorId, durationMinutes,
+                    ClassSchedule.SCHEDULED);
+            if (isValid(className, date, slot, durationMinutes)
+                    && !overlaps(candidate, ignoredClassId)) {
+                available.add(slot);
+            }
+        }
+        return available;
+    }
+
+    public boolean createSchedule(String className, LocalDate date,
+            LocalTime time) {
+        return createSchedule(className, date, time, 60);
+    }
+
+    public boolean createSchedule(String className, LocalDate date,
+            LocalTime time, int durationMinutes) {
+        return createSchedule(IdGenerator.nextId("CLS"), className, date,
+                time, durationMinutes);
+    }
+
+    public boolean createSchedule(String classId, String className,
+            LocalDate date, LocalTime time, int durationMinutes) {
+        if (instructorId.isEmpty() || classId == null
+                || !classId.matches("(?i)CLS\\d{3,}")
+                || !isValid(className, date, time, durationMinutes)) {
+            return false;
+        }
+        ClassSchedule candidate = new ClassSchedule(classId, className.trim(),
+                date, time, instructorId, durationMinutes,
+                ClassSchedule.SCHEDULED);
+        if (find(classId) != null || overlaps(candidate, null)) {
+            return false;
+        }
+        IdGenerator.commitId("CLS", classId);
+        return append(candidate);
+    }
 
     public boolean createSchedule(String classId, String className,
             String date, String time) {
-        if (!areValidFields(classId, className, date, time)) {
+        if (classId == null || className == null || date == null || time == null) {
             return false;
         }
         try {
-            LocalDate.parse(date.trim());
-            LocalTime.parse(time.trim());
-        } catch (DateTimeParseException ex) {
-            return false;
-        }
-        try (BufferedReader reader = new BufferedReader(
-                new FileReader("data/classes.txt"))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String[] data = line.split(",", -1);
-                if (data.length > 0
-                        && data[0].trim().equalsIgnoreCase(classId.trim())) {
-                    return false;
-                }
-            }
-        } catch (Exception ex) {
-            return false;
-        }
-        IdGenerator.commitId("C", classId.trim());
-        return fileManager.saveClass(String.join(",",
-                classId.trim(), className.trim(), date.trim(), time.trim()));
-    }
-
-    public boolean reportIssue(String issueId, String description) {
-        if (!areValidFields(issueId, description)) {
-            return false;
-        }
-        try (BufferedReader reader = new BufferedReader(
-                new FileReader("data/issues.txt"))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String[] data = line.split(",", -1);
-                if (data.length > 0
-                        && data[0].trim().equalsIgnoreCase(issueId.trim())) {
-                    return false;
-                }
-            }
-        } catch (Exception ex) {
-            return false;
-        }
-        IdGenerator.commitId("I", issueId.trim());
-        return fileManager.saveIssue(String.join(",",
-                issueId.trim(), description.trim()));
-    }
-
-    private boolean areValidFields(String... fields) {
-        for (String field : fields) {
-            if (field == null || field.trim().isEmpty() || field.contains(",")) {
+            LocalDate parsedDate = LocalDate.parse(date.trim());
+            LocalTime parsedTime = LocalTime.parse(time.trim());
+            if (!isValid(className, parsedDate, parsedTime, 60)
+                    || find(classId) != null || overlaps(new ClassSchedule(
+                            classId.trim(), className.trim(), parsedDate, parsedTime,
+                            instructorId, 60, ClassSchedule.SCHEDULED), null)) {
                 return false;
             }
+            if (!instructorId.isEmpty()) {
+                IdGenerator.commitId("CLS", classId.trim());
+            } else {
+                IdGenerator.commitId("C", classId.trim());
+            }
+            return append(new ClassSchedule(classId.trim(), className.trim(),
+                    parsedDate, parsedTime, instructorId, 60,
+                    ClassSchedule.SCHEDULED));
+        } catch (DateTimeParseException | IllegalArgumentException ex) {
+            return false;
         }
-        return true;
+    }
+
+    public boolean updateSchedule(String classId, String className,
+            LocalDate date, LocalTime time, int durationMinutes) {
+        ClassSchedule existing = find(classId);
+        if (existing == null || !existing.getInstructorId().equalsIgnoreCase(instructorId)
+                || !ClassSchedule.SCHEDULED.equals(existing.getStatus())
+                || !isValid(className, date, time, durationMinutes)) {
+            return false;
+        }
+        ClassSchedule updated = new ClassSchedule(existing.getClassId(),
+                className.trim(), date, time, instructorId, durationMinutes,
+                existing.getStatus());
+        if (overlaps(updated, existing.getClassId())) {
+            return false;
+        }
+        return replace(updated, existing.getClassId());
+    }
+
+    public boolean reschedule(String classId, LocalDate date, LocalTime time) {
+        ClassSchedule existing = find(classId);
+        return existing != null && updateSchedule(classId,
+                existing.getClassName(), date, time, existing.getDurationMinutes());
+    }
+
+    public boolean cancelSchedule(String classId) {
+        return updateStatus(classId, ClassSchedule.CANCELLED);
+    }
+
+    public boolean completeSchedule(String classId) {
+        return updateStatus(classId, ClassSchedule.COMPLETED);
+    }
+
+    public List<ClassSchedule> listSchedules(String instructorFilter) {
+        List<ClassSchedule> schedules = readSchedules();
+        schedules.removeIf(schedule -> instructorFilter != null
+                && !instructorFilter.trim().isEmpty()
+                && !schedule.getInstructorId().equalsIgnoreCase(instructorFilter.trim()));
+        schedules.sort(Comparator.comparing(ClassSchedule::getDate)
+                .thenComparing(ClassSchedule::getStartTime)
+                .thenComparing(ClassSchedule::getClassId,
+                        String.CASE_INSENSITIVE_ORDER));
+        return schedules;
+    }
+
+    public List<ClassSchedule> searchSchedules(String query, String status) {
+        String term = query == null ? "" : query.trim().toLowerCase();
+        List<ClassSchedule> matches = listSchedules(instructorId);
+        matches.removeIf(schedule ->
+                (!term.isEmpty() && !schedule.getClassId().toLowerCase().contains(term)
+                && !schedule.getClassName().toLowerCase().contains(term)
+                && !schedule.getDate().toString().contains(term)
+                && !schedule.getStatus().toLowerCase().contains(term))
+                || (status != null && !status.isEmpty()
+                && !schedule.getStatus().equalsIgnoreCase(status)));
+        return matches;
+    }
+
+    public ClassSchedule getSchedule(String classId) {
+        return find(classId);
+    }
+
+    public boolean isValid(String className, LocalDate date, LocalTime time,
+            int durationMinutes) {
+        if (className == null || className.trim().isEmpty()
+                || !ClassCatalogue.getClassNames().contains(className.trim())
+                || date == null || time == null || instructorId.isEmpty()
+                || durationMinutes < 30 || durationMinutes > 900
+                || durationMinutes % 30 != 0
+                || time.isBefore(OPENING_TIME) || time.isAfter(LAST_START_TIME)
+                || time.getMinute() % 30 != 0
+                || time.plusMinutes(durationMinutes).isAfter(CLOSING_TIME)) {
+            return false;
+        }
+        LocalDate today = LocalDate.now();
+        if (date.isBefore(today) || date.isAfter(today.plusDays(7))) {
+            return false;
+        }
+        return !date.equals(today)
+                || !LocalDateTime.of(date, time).isBefore(
+                        roundUpToSlot(LocalDateTime.now().plusMinutes(30)));
+    }
+
+    private static LocalDateTime roundUpToSlot(LocalDateTime value) {
+        return ceilToSlot(value);
+    }
+
+    private static LocalDateTime ceilToSlot(LocalDateTime value) {
+        int minuteOfDay = value.getHour() * 60 + value.getMinute();
+        int extra = value.getSecond() == 0 && value.getNano() == 0 ? 29 : 30;
+        int rounded = ((minuteOfDay + extra) / 30) * 30;
+        return value.toLocalDate().atStartOfDay().plusMinutes(rounded);
+    }
+
+    private boolean updateStatus(String classId, String status) {
+        ClassSchedule existing = find(classId);
+        if (existing == null || !existing.getInstructorId().equalsIgnoreCase(instructorId)
+                || !ClassSchedule.SCHEDULED.equals(existing.getStatus())) {
+            return false;
+        }
+        ClassSchedule changed = new ClassSchedule(existing.getClassId(),
+                existing.getClassName(), existing.getDate(), existing.getStartTime(),
+                existing.getInstructorId(), existing.getDurationMinutes(), status);
+        return replace(changed, existing.getClassId());
+    }
+
+    private ClassSchedule find(String classId) {
+        if (classId == null) {
+            return null;
+        }
+        for (ClassSchedule schedule : readSchedules()) {
+            if (schedule.getClassId().equalsIgnoreCase(classId.trim())) {
+                return schedule;
+            }
+        }
+        return null;
+    }
+
+    private boolean overlaps(ClassSchedule candidate, String ignoredId) {
+        for (ClassSchedule other : readSchedules()) {
+            if (ignoredId != null && other.getClassId().equalsIgnoreCase(ignoredId)) {
+                continue;
+            }
+            if (!ClassSchedule.SCHEDULED.equals(other.getStatus())
+                    || !other.getInstructorId().equalsIgnoreCase(candidate.getInstructorId())
+                    || !other.getDate().equals(candidate.getDate())) {
+                continue;
+            }
+            if (candidate.getStartTime().isBefore(other.getEndTime())
+                    && other.getStartTime().isBefore(candidate.getEndTime())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean append(ClassSchedule schedule) {
+        try {
+            Files.write(CLASSES, (schedule.toRecord() + System.lineSeparator())
+                    .getBytes(StandardCharsets.UTF_8),
+                    java.nio.file.StandardOpenOption.CREATE,
+                    java.nio.file.StandardOpenOption.APPEND);
+            return true;
+        } catch (IOException ex) {
+            throw new IllegalStateException("Could not save class schedule.", ex);
+        }
+    }
+
+    private boolean replace(ClassSchedule updated, String id) {
+        List<String> rows = new ArrayList<>();
+        boolean found = false;
+        for (ClassSchedule schedule : readSchedules()) {
+            if (schedule.getClassId().equalsIgnoreCase(id)) {
+                rows.add(updated.toRecord());
+                found = true;
+            } else {
+                rows.add(schedule.toRecord());
+            }
+        }
+        if (!found) {
+            return false;
+        }
+        Path temporary = Paths.get("data", "classes.txt.tmp");
+        try {
+            Files.write(temporary, rows, StandardCharsets.UTF_8);
+            try {
+                Files.move(temporary, CLASSES, StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(temporary, CLASSES, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
+        } catch (IOException ex) {
+            throw new IllegalStateException("Could not update class schedule.", ex);
+        } finally {
+            try {
+                Files.deleteIfExists(temporary);
+            } catch (IOException ignored) {
+            }
+        }
+    }
+
+    private List<ClassSchedule> readSchedules() {
+        List<ClassSchedule> result = new ArrayList<>();
+        try {
+            for (String line : Files.readAllLines(CLASSES, StandardCharsets.UTF_8)) {
+                String[] fields = line.split(",", -1);
+                if (fields.length < 4) {
+                    continue;
+                }
+                try {
+                    result.add(new ClassSchedule(fields[0].trim(), fields[1].trim(),
+                            LocalDate.parse(fields[2].trim()),
+                            LocalTime.parse(fields[3].trim()),
+                            fields.length > 4 ? fields[4].trim() : "",
+                            fields.length > 5 ? Integer.parseInt(fields[5].trim()) : 60,
+                            fields.length > 6 && !fields[6].trim().isEmpty()
+                                    ? fields[6].trim() : ClassSchedule.SCHEDULED));
+                } catch (DateTimeParseException | NumberFormatException ignored) {
+                    // Invalid legacy rows remain untouched and are excluded from typed results.
+                }
+            }
+            return result;
+        } catch (IOException ex) {
+            throw new IllegalStateException("Could not read class schedules.", ex);
+        }
     }
 
     public void createSchedule() {
-
-    Scanner scanner = new Scanner(System.in);
-
-    System.out.println("\n===== CREATE SCHEDULE =====");
-
-    System.out.print("Class ID: ");
-    String classId = scanner.nextLine();
-
-    System.out.print("Class Name: ");
-    String className = scanner.nextLine();
-
-    System.out.print("Date: ");
-    String date = scanner.nextLine();
-
-    System.out.print("Time: ");
-    String time = scanner.nextLine();
-
-    if (createSchedule(classId, className, date, time)) {
-        System.out.println("\nSchedule Created Successfully!");
-    } else {
-        System.out.println("\nCould not save schedule. Check the field values.");
+        if (instructorId.isEmpty()) {
+            System.out.println("Sign in as an instructor before creating schedules.");
+            return;
+        }
+        Scanner scanner = new Scanner(System.in);
+        List<String> names = ClassCatalogue.getClassNames();
+        for (int i = 0; i < names.size(); i++) {
+            System.out.println((i + 1) + ". " + names.get(i));
+        }
+        try {
+            System.out.print("Class option: ");
+            int option = Integer.parseInt(scanner.nextLine().trim());
+            if (option < 1 || option > names.size()) {
+                System.out.println("Select a listed class option.");
+                return;
+            }
+            System.out.print("Date (yyyy-MM-dd): ");
+            LocalDate date = LocalDate.parse(scanner.nextLine().trim());
+            System.out.print("Time (HH:mm): ");
+            LocalTime time = LocalTime.parse(scanner.nextLine().trim());
+            String id = IdGenerator.nextId("CLS");
+            System.out.println(createSchedule(id, names.get(option - 1),
+                    date, time, 60)
+                    ? "Schedule " + id + " created."
+                    : "Could not save schedule. Check availability and session time.");
+        } catch (DateTimeParseException | NumberFormatException ex) {
+            System.out.println("Enter a valid option, date and time.");
+        }
     }
-}
 
     public void viewSchedule() {
-
-    try {
-
-        BufferedReader br =
-                new BufferedReader(
-                new FileReader("data/classes.txt"));
-
-        String line;
-
-        System.out.println(
-                "\n===== CLASS SCHEDULES ====="
-        );
-
-        while((line = br.readLine()) != null) {
-
-            System.out.println(line);
-
+        for (ClassSchedule schedule : listSchedules(instructorId)) {
+            System.out.println(schedule.getClassId() + " | "
+                    + schedule.getClassName() + " | " + schedule.getDate()
+                    + " " + schedule.getStartTime() + " | " + schedule.getStatus());
         }
-
-        br.close();
-
-    } catch(Exception e) {
-
-        System.out.println(
-                "Error reading schedules."
-        );
     }
-}
+
+    public boolean reportIssue(String issueId, String description) {
+        if (issueId == null || issueId.trim().isEmpty()
+                || description == null || description.trim().isEmpty()
+                || issueId.contains(",") || description.contains(",")
+                || description.contains("\n") || description.contains("\r")) {
+            return false;
+        }
+        String reporter = instructorId.isEmpty() ? "Instructor"
+                : new DropdownService().getInstructorName(instructorId);
+        return new FacilitiesService().addIssue(issueId, description,
+                "Other", "Medium", reporter, LocalDate.now(), "");
+    }
 
     public void reportIssue() {
-
-    Scanner scanner = new Scanner(System.in);
-
-    System.out.println(
-            "\n===== REPORT FACILITY ISSUE ====="
-    );
-
-    System.out.print("Issue ID: ");
-    String issueId = scanner.nextLine();
-
-    System.out.print("Issue Description: ");
-    String description = scanner.nextLine();
-
-    if (reportIssue(issueId, description)) {
-        System.out.println("\nIssue Reported Successfully!");
-    } else {
-        System.out.println("\nCould not save issue. Check the field values.");
+        Scanner scanner = new Scanner(System.in);
+        System.out.print("Issue ID: ");
+        String issueId = scanner.nextLine();
+        System.out.print("Issue Description: ");
+        String description = scanner.nextLine();
+        System.out.println(reportIssue(issueId, description)
+                ? "Issue Reported Successfully!" : "Could not save issue.");
     }
-}
 
     public void viewRatings() {
-
-    try {
-
-        BufferedReader br =
-                new BufferedReader(
-                new FileReader("data/ratings.txt"));
-
-        String line;
-
-        System.out.println(
-                "\n===== RATINGS ====="
-        );
-
-        while((line = br.readLine()) != null) {
-
-            String[] data = line.split(",");
-
-            System.out.println(
-            "Student: " + data[0]
-            + " | Instructor: " + data[1]
-            + " | Rating: " + data[2]
-);
-        }
-
-        br.close();
-
-    } catch(Exception e) {
-
-        System.out.println(
-                "Error reading ratings."
-        );
+        new RatingService().printRatings(instructorId);
     }
-}
 }

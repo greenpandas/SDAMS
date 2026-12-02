@@ -3,6 +3,7 @@ package gui;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.GridLayout;
+import java.time.LocalDateTime;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -10,15 +11,29 @@ import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.table.DefaultTableModel;
+import model.ClassSchedule;
+import model.User;
 import service.InstructorService;
 import service.IdGenerator;
+import service.RatingService;
 
 public class InstructorMenuForm extends javax.swing.JFrame {
 
-    private final InstructorService instructorService = new InstructorService();
+    private final User currentInstructor;
+    private final InstructorService instructorService;
 
     public InstructorMenuForm() {
+        this(null);
+    }
+
+    public InstructorMenuForm(User currentInstructor) {
+        this.currentInstructor = currentInstructor;
+        this.instructorService = new InstructorService(currentInstructor == null
+                ? "" : currentInstructor.getUserId());
         UiTheme.applyDefaults();
         initComponents();
         setTitle("SDAMS - Instructor Dashboard");
@@ -41,8 +56,7 @@ public class InstructorMenuForm extends javax.swing.JFrame {
         JButton btnViewSchedule = UiTheme.createNavigationButton("View Schedule");
         JButton btnReportIssue = UiTheme.createNavigationButton("Report Issue");
         JButton btnRatings = UiTheme.createNavigationButton("View Ratings");
-        JButton btnLogout = UiTheme.createNavigationButton("Logout");
-        btnLogout.setBackground(UiTheme.DANGER);
+        JButton btnLogout = UiTheme.createNavigationButton("Logout", UiTheme.DANGER);
 
         navigation.add(btnOverview);
         navigation.add(Box.createRigidArea(new Dimension(0, 4)));
@@ -63,41 +77,45 @@ public class InstructorMenuForm extends javax.swing.JFrame {
 
         JPanel content = new JPanel(new BorderLayout());
         content.setBackground(UiTheme.CONTENT);
-        content.add(UiTheme.createHeader("Instructor Dashboard",
-                "Classes, students and performance"), BorderLayout.NORTH);
+        JPanel dashboardTop = new JPanel(new BorderLayout());
+        dashboardTop.setOpaque(false);
+        dashboardTop.add(UiTheme.createHeader("Instructor Dashboard",
+                "Signed in: " + (currentInstructor == null
+                        ? "Instructor" : currentInstructor.getName())),
+                BorderLayout.NORTH);
 
         JPanel cards = new JPanel(new GridLayout(1, 3, 18, 18));
         cards.setOpaque(false);
         cards.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
         cards.add(UiTheme.createStatCard("Total Classes",
-                String.valueOf(UiTheme.countLines("data/classes.txt")),
-                "Available class records"));
+                String.valueOf(instructorService.listSchedules(
+                        instructorService.getInstructorId()).size()),
+                "Your scheduled and past classes"));
         cards.add(UiTheme.createStatCard("Total Ratings",
-                String.valueOf(UiTheme.countLines("data/ratings.txt")),
-                "Student rating records"));
+                String.valueOf(new RatingService().count(
+                        instructorService.getInstructorId())),
+                String.format(java.util.Locale.ROOT, "Average %.2f",
+                        new RatingService().average(
+                                instructorService.getInstructorId()))));
         cards.add(UiTheme.createStatCard("Reported Issues",
                 String.valueOf(UiTheme.countLines("data/issues.txt")),
                 "Facility issue records"));
-        content.add(cards, BorderLayout.NORTH);
-        content.add(UiTheme.createRecentTablePanel("Recent Ratings",
-                "data/ratings.txt",
-                new String[]{"Student ID", "Instructor ID", "Rating"}),
+        dashboardTop.add(cards, BorderLayout.CENTER);
+        content.add(dashboardTop, BorderLayout.NORTH);
+        content.add(createUpcomingSchedules(),
                 BorderLayout.CENTER);
 
         root.add(sidebar, BorderLayout.WEST);
         root.add(content, BorderLayout.CENTER);
         setContentPane(root);
 
-        btnCreateSchedule.addActionListener(evt -> createSchedule());
-        btnViewSchedule.addActionListener(evt -> showRecords(
-                "Class Schedule", "data/classes.txt",
-                new String[]{"Class ID", "Name", "Date", "Time"}));
+        btnCreateSchedule.addActionListener(evt -> openScheduleManager());
+        btnViewSchedule.addActionListener(evt -> openScheduleManager());
         btnReportIssue.addActionListener(evt -> reportIssue());
-        btnRatings.addActionListener(evt -> showRecords(
-                "Rating Records", "data/ratings.txt",
-                new String[]{"Student ID", "Instructor ID", "Rating"}));
+        btnRatings.addActionListener(evt -> new InstructorRatingDialog(
+                this, instructorService.getInstructorId()).setVisible(true));
         btnOverview.addActionListener(evt -> {
-            InstructorMenuForm refreshed = new InstructorMenuForm();
+            InstructorMenuForm refreshed = new InstructorMenuForm(currentInstructor);
             refreshed.setBounds(getBounds());
             refreshed.setVisible(true);
             dispose();
@@ -110,32 +128,57 @@ public class InstructorMenuForm extends javax.swing.JFrame {
                 new LoginForm().setVisible(true);
                 dispose();
             }
+
+            private JPanel createUpcomingSchedules() {
+                JPanel panel = new JPanel(new BorderLayout());
+                panel.setOpaque(false);
+                panel.setBorder(BorderFactory.createEmptyBorder(0, 24, 24, 24));
+                JLabel heading = new JLabel("Upcoming Class Schedules");
+                heading.setFont(UiTheme.SEGOU_UI_BOLD);
+                heading.setForeground(UiTheme.TEXT);
+                heading.setBorder(BorderFactory.createEmptyBorder(0, 0, 10, 0));
+                panel.add(heading, BorderLayout.NORTH);
+
+                DefaultTableModel model = new DefaultTableModel(
+                        new Object[]{"Class", "Date", "Start Time", "Status"}, 0) {
+                    @Override
+                    public boolean isCellEditable(int row, int column) {
+                        return false;
+                    }
+                };
+                LocalDateTime now = LocalDateTime.now();
+                for (ClassSchedule schedule : instructorService.searchSchedules(
+                        "", ClassSchedule.SCHEDULED)) {
+                    if (LocalDateTime.of(schedule.getDate(), schedule.getStartTime())
+                            .isAfter(now)) {
+                        model.addRow(new Object[]{schedule.getClassName(),
+                            schedule.getDate(), schedule.getStartTime(),
+                            schedule.getStatus()});
+                    }
+                }
+                JTable table = new JTable(model);
+                UiTheme.styleTable(table);
+                panel.add(new JScrollPane(table), BorderLayout.CENTER);
+                if (model.getRowCount() == 0) {
+                    JLabel empty = new JLabel("No upcoming schedules.");
+                    empty.setForeground(UiTheme.MUTED);
+                    panel.add(empty, BorderLayout.SOUTH);
+                }
+                return panel;
+            }
         });
     }
 
     private void createSchedule() {
-        JPanel form = createForm("Class ID", "Class Name", "Date", "Time");
-        JTextField[] fields = fieldsOf(form);
-        fields[0].setEditable(false);
-        try {
-            fields[0].setText(IdGenerator.nextId("C"));
-        } catch (IllegalStateException ex) {
-            showError("A class ID could not be generated. Check that the data folder is writable.");
+        openScheduleManager();
+    }
+
+    private void openScheduleManager() {
+        if (instructorService.getInstructorId().isEmpty()) {
+            showError("Sign in as an instructor before managing schedules.");
             return;
         }
-        if (showForm(form, "Create Schedule")) {
-            boolean saved;
-            try {
-                saved = instructorService.createSchedule(
-                        fields[0].getText(), fields[1].getText(),
-                        fields[2].getText(), fields[3].getText());
-            } catch (IllegalStateException | IllegalArgumentException ex) {
-                showError("Could not save schedule: " + ex.getMessage());
-                return;
-            }
-            showSaveResult(saved, "Schedule created.",
-                    "Could not save the schedule.");
-        }
+        new InstructorScheduleDialog(this, instructorService).setVisible(true);
     }
 
     private void reportIssue() {
