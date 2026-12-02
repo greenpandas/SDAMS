@@ -1,9 +1,13 @@
 # SDAMS Final Code Analysis
 
-**System:** Self Defence Academy Management System<br>
-**Module:** Object Oriented Development with Java<br>
-**Repository:** `greenpandas/SDAMS`<br>
-**Assessment snapshot:** 2 December 2026<br>
+**System:** Self Defence Academy Management System
+
+**Module:** Object Oriented Development with Java
+
+**Repository:** `greenpandas/SDAMS`
+
+**Assessment snapshot:** 2 December 2026
+
 **Verification boundary:** source and text-data inspection, successful `ant clean jar`, and a login-window startup smoke check using a checksum-verified portable JDK 26/Ant 1.10.18. Role-specific workflows were not tested.
 
 > This is a source-based code analysis, not a certification that the complete assignment rubric passes. All runtime-dependent claims are marked partial or not run.
