@@ -49,7 +49,7 @@ public class ReportsForm extends JFrame {
         cards.setOpaque(false);
         cards.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
         cards.add(UiTheme.createStatCard("Total Revenue",
-                "$" + UiTheme.readPaymentRevenueExact("data/payments.txt").toPlainString(),
+                "RM " + UiTheme.readPaymentRevenueExact("data/payments.txt").toPlainString(),
                 "From payment records"));
         java.math.BigDecimal revenue =
                 UiTheme.readPaymentRevenueExact("data/payments.txt");
@@ -59,7 +59,7 @@ public class ReportsForm extends JFrame {
                 : revenue.divide(java.math.BigDecimal.valueOf(paymentCount),
                         2, java.math.RoundingMode.HALF_UP);
         cards.add(UiTheme.createStatCard("Average Payment",
-                "$" + average.toPlainString(),
+                "RM " + average.toPlainString(),
                 paymentCount + " total payments"));
         root.add(cards, BorderLayout.CENTER);
 
@@ -125,11 +125,11 @@ public class ReportsForm extends JFrame {
                 : revenue.divide(java.math.BigDecimal.valueOf(payments),
                         2, java.math.RoundingMode.HALF_UP);
         reportModel.addRow(new Object[]{"Total Revenue",
-                "$" + revenue.toPlainString()});
+                "RM " + revenue.toPlainString()});
         reportModel.addRow(new Object[]{"Total Payments",
                 String.valueOf(payments)});
         reportModel.addRow(new Object[]{"Average Payment",
-                "$" + average.toPlainString()});
+                "RM " + average.toPlainString()});
     }
 
     private void showStaffReport() {
@@ -137,6 +137,8 @@ public class ReportsForm extends JFrame {
         int staff = 0;
         int administrators = 0;
         int instructors = 0;
+        int attendanceOfficers = 0;
+        int facilitiesOfficers = 0;
         ArrayList<User> users = new FileManager().readUsers();
         for (User user : users) {
             String role = user.getRole();
@@ -146,7 +148,13 @@ public class ReportsForm extends JFrame {
             } else if ("Instructor".equals(role)) {
                 instructors++;
                 staff++;
-            } else if (!"Student".equals(role) && !"Manager".equals(role)) {
+            } else if ("AttendanceOfficer".equals(role)
+                    || "Attendance Officer".equals(role)) {
+                attendanceOfficers++;
+                staff++;
+            } else if ("FacilitiesOfficer".equals(role)
+                    || "Facilities Officer".equals(role)) {
+                facilitiesOfficers++;
                 staff++;
             } else if ("Manager".equals(role)) {
                 staff++;
@@ -157,5 +165,9 @@ public class ReportsForm extends JFrame {
                 String.valueOf(administrators)});
         reportModel.addRow(new Object[]{"Total Instructors",
                 String.valueOf(instructors)});
+        reportModel.addRow(new Object[]{"Total Attendance Officers",
+                String.valueOf(attendanceOfficers)});
+        reportModel.addRow(new Object[]{"Total Facilities Officers",
+                String.valueOf(facilitiesOfficers)});
     }
 }

@@ -91,14 +91,16 @@ public class BookingService {
                 String[] data = line.split(",", -1);
                 if (data.length >= 3
                         && data[0].trim().equalsIgnoreCase(studentId)
-                        && data[1].trim().equalsIgnoreCase(classId)) {
+                        && data[1].trim().equalsIgnoreCase(classId)
+                        && "Booked".equalsIgnoreCase(data[2].trim())) {
                     return false;
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception ex) {
+            return false;
         }
 
-        new FileManager().saveBooking(studentId + "," + classId + ",Booked");
-        return true;
+        return new FileManager().saveBooking(
+                studentId + "," + classId + ",Booked");
     }
 }

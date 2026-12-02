@@ -29,6 +29,7 @@ public class LoginForm extends javax.swing.JFrame {
     private JPasswordField txtPassword;
     private JButton btnLogin;
     private JButton btnExit;
+    private boolean loginInProgress;
 
     private static final Color BACKGROUND = new Color(15, 23, 42);
     private static final Color CARD = new Color(30, 41, 59);
@@ -196,7 +197,21 @@ public class LoginForm extends javax.swing.JFrame {
     }
 
     private void btnLoginActionPerformed(java.awt.event.ActionEvent evt) {
-        String username = txtUsername.getText();
+        if (loginInProgress) {
+            return;
+        }
+        loginInProgress = true;
+        btnLogin.setEnabled(false);
+        try {
+            authenticateAndOpenDashboard();
+        } finally {
+            loginInProgress = false;
+            btnLogin.setEnabled(true);
+        }
+    }
+
+    private void authenticateAndOpenDashboard() {
+        String username = txtUsername.getText().trim();
         String password = new String(txtPassword.getPassword());
 
         if (username.isEmpty() || password.isEmpty()) {
@@ -210,31 +225,51 @@ public class LoginForm extends javax.swing.JFrame {
         User user = userService.login(username, password);
 
         if (user != null) {
-            if (user.getRole().equals("Manager")) {
-                new ManagerMenuForm().setVisible(true);
-            } else if (user.getRole().equals("Administrator")) {
-                new AdminMenuForm().setVisible(true);
-            } else if (user.getRole().equals("Student")) {
-                new StudentMenuForm(user).setVisible(true);
-            } else if (user.getRole().equals("Instructor")) {
-                new InstructorMenuForm().setVisible(true);
-            } else if (user.getRole().equals("AttendanceOfficer")) {
-                new AttendanceOfficerDashboard().setVisible(true);
-            } else if (user.getRole().equals("FacilitiesOfficer")) {
-                new FacilitiesMenuForm().setVisible(true);
-            } else if ("Attendance Officer".equals(user.getRole())) {
-                new AttendanceOfficerDashboard().setVisible(true);
-            } else if ("Facilities Officer".equals(user.getRole())) {
-                new FacilitiesMenuForm().setVisible(true);
+            javax.swing.JFrame dashboard = createDashboard(user);
+            if (dashboard == null) {
+                JOptionPane.showMessageDialog(this,
+                        "This account cannot be opened in the application.",
+                        "Login Failed", JOptionPane.ERROR_MESSAGE);
+                txtPassword.setText("");
+                return;
             }
-
+            JOptionPane.showMessageDialog(this,
+                    "Login successful. Welcome, " + user.getName()
+                            + " - " + user.getRole() + ".",
+                    "Login Successful", JOptionPane.INFORMATION_MESSAGE);
+            dashboard.setVisible(true);
             this.dispose();
         } else {
             JOptionPane.showMessageDialog(
                     this,
-                    "Invalid Username or Password");
+                    "Invalid username or password.");
             txtPassword.setText("");
         }
+    }
+
+    private javax.swing.JFrame createDashboard(User user) {
+        String role = user.getRole();
+        if ("Manager".equals(role)) {
+            return new ManagerMenuForm();
+        }
+        if ("Administrator".equals(role)) {
+            return new AdminMenuForm();
+        }
+        if ("Student".equals(role)) {
+            return new StudentMenuForm(user);
+        }
+        if ("Instructor".equals(role)) {
+            return new InstructorMenuForm();
+        }
+        if ("AttendanceOfficer".equals(role)
+                || "Attendance Officer".equals(role)) {
+            return new AttendanceOfficerDashboard();
+        }
+        if ("FacilitiesOfficer".equals(role)
+                || "Facilities Officer".equals(role)) {
+            return new FacilitiesMenuForm();
+        }
+        return null;
     }
 
     private void btnExitActionPerformed(java.awt.event.ActionEvent evt) {

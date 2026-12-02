@@ -2,24 +2,19 @@
 
 SDAMS is a Java Swing desktop application for managing a self-defence academy. It supports role-based login, file-backed business records, student and staff operations, class scheduling, attendance, payments, bookings, equipment, facility issues and ratings.
 
-## Submission Status
+## Implementation Status
 
-The core backend, authentication and role dashboards are implemented. GUI workflows use the shared SDAMS Swing theme and text-file persistence.
+SDAMS is a coursework prototype with role dashboards and file-backed workflows. Several rubric items remain partial or unimplemented; see `FINAL_IMPLEMENTATION_STATUS.md` and `REQUIREMENT_TRACEABILITY.md` for source-based findings and execution limits.
 
 | Area | Status |
 |---|---|
-| Authentication and role routing | Complete |
-| Manager module | Complete |
-| Administrator module | Complete |
-| Student CRUD | Complete |
-| Instructor scheduling | Complete |
-| Attendance management | Complete |
-| Facilities management | Complete |
-| Payment management | Complete |
-| Class bookings | Complete |
-| Ratings | Complete |
-| Java Swing GUI | Complete for submission workflows |
-| Database | Not used |
+| Authentication and role routing | Implemented; demo credentials are plaintext in the data file |
+| Manager and administrator workflows | Partial |
+| Student workflows and bookings | Partial |
+| Instructor, attendance and facilities workflows | Partial |
+| Payments, ratings and reports | Partial |
+| Persistence | Text files; no transactions or locking |
+| University rubric coverage | Not complete; see traceability report |
 
 ## Architecture
 
@@ -64,6 +59,7 @@ data/
   equipment.txt    Equipment inventory
   issues.txt       Facility issue reports
   ratings.txt      Student ratings
+  id-sequences.txt Persisted high-water marks for generated IDs
 docs/              Audit and submission documentation
 screenshots/       Presentation evidence
 ```
@@ -82,9 +78,9 @@ screenshots/       Presentation evidence
 | `issues.txt` | `issueID,description` |
 | `ratings.txt` | `studentID,instructorID,rating` |
 
-## Demo Credentials
+## Demo Accounts
 
-All passwords are `1234`.
+Usernames are listed in `DEMO_CREDENTIALS.md`. Passwords are intentionally omitted from documentation; the current demo `users.txt` stores plaintext credentials and should be treated as sensitive local demo data.
 
 | Role | Username |
 |---|---|
@@ -161,13 +157,14 @@ When running directly with `javac`, compile under `src` and include the project 
 - Payment amounts must be positive numeric values.
 - Payment dates must use `yyyy-MM-dd`.
 - Attendance dates must use `yyyy-MM-dd`, and statuses are restricted to Present, Absent or Late.
-- Duplicate usernames and IDs should be prevented during CRUD operations.
+- Generated account, class, equipment and issue IDs use `IdGenerator` and persisted high-water marks. Other record types do not yet have generated IDs.
+- Passwords are not displayed in account tables or edit fields. Passwords remain plaintext in `users.txt`, so this application is not suitable for real accounts.
 
 Authentication remains a demo text-file login suitable for a university desktop project. Passwords are not hashed and there is no network security layer.
 
 ## Testing Coverage
 
-Recommended final evidence:
+The Ant build passed with a temporary, checksum-verified JDK 26 and Ant 1.10.18, and the built JAR opened the login window. Role-specific GUI workflows have not been tested; see `TEST_RESULTS.md` for exact results and `SCREENSHOT_CHECKLIST.md` for recommended evidence:
 
 - Login with every role and confirm role routing.
 - CRUD a temporary student and administrator record.

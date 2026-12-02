@@ -22,7 +22,9 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.RowFilter;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableRowSorter;
 import filehandling.FileManager;
 import model.User;
 
@@ -31,9 +33,12 @@ public class PaymentManagementForm extends JFrame {
     private final PaymentService paymentService = new PaymentService();
     private final DefaultTableModel tableModel;
     private final JTable paymentTable;
+    private final TableRowSorter<DefaultTableModel> sorter;
     private final JTextField txtStudentId = new JTextField();
     private final JTextField txtAmount = new JTextField();
     private final JTextField txtPaymentDate = new JTextField();
+    private final JTextField txtSearch = new JTextField();
+    private final JLabel lblSearchResults = new JLabel();
 
     public PaymentManagementForm() {
         UiTheme.applyDefaults();
@@ -47,6 +52,8 @@ public class PaymentManagementForm extends JFrame {
         };
         paymentTable = new JTable(tableModel);
         UiTheme.styleTable(paymentTable);
+        sorter = new TableRowSorter<>(tableModel);
+        paymentTable.setRowSorter(sorter);
 
         initComponents();
         setTitle("SDAMS - Payment Management");
@@ -71,7 +78,20 @@ public class PaymentManagementForm extends JFrame {
         body.setOpaque(false);
 
         JScrollPane tableScroll = UiTheme.createTableScroll(paymentTable);
-        body.add(tableScroll, BorderLayout.WEST);
+        JPanel searchRow = new JPanel(new BorderLayout(8, 8));
+        searchRow.setOpaque(false);
+        UiTheme.styleField(txtSearch);
+        lblSearchResults.setForeground(UiTheme.MUTED);
+        searchRow.add(UiTheme.createFieldLabel("Search payments"),
+                BorderLayout.WEST);
+        searchRow.add(txtSearch, BorderLayout.CENTER);
+        searchRow.add(lblSearchResults, BorderLayout.SOUTH);
+        JPanel tablePanel = new JPanel(new BorderLayout(0, 10));
+        tablePanel.setOpaque(false);
+        tablePanel.setPreferredSize(new Dimension(590, 0));
+        tablePanel.add(searchRow, BorderLayout.NORTH);
+        tablePanel.add(tableScroll, BorderLayout.CENTER);
+        body.add(tablePanel, BorderLayout.WEST);
 
         JPanel form = UiTheme.createCardPanel();
         form.setLayout(new GridBagLayout());
@@ -121,6 +141,18 @@ public class PaymentManagementForm extends JFrame {
         btnClear.addActionListener(evt -> clearForm());
         btnViewAll.addActionListener(evt -> loadPayments());
         btnBack.addActionListener(evt -> dispose());
+        txtSearch.getDocument().addDocumentListener(
+                new javax.swing.event.DocumentListener() {
+                    public void insertUpdate(javax.swing.event.DocumentEvent event) {
+                        searchPayments();
+                    }
+                    public void removeUpdate(javax.swing.event.DocumentEvent event) {
+                        searchPayments();
+                    }
+                    public void changedUpdate(javax.swing.event.DocumentEvent event) {
+                        searchPayments();
+                    }
+                });
 
         paymentTable.getSelectionModel().addListSelectionListener(evt -> {
             if (!evt.getValueIsAdjusting()
@@ -183,39 +215,39 @@ public class PaymentManagementForm extends JFrame {
     }
 
     private void searchPayments() {
-        String query = txtStudentId.getText().trim();
-        if (query.isEmpty()) {
-            showError("Enter a Student ID to search.");
-            return;
-        }
-
-        tableModel.setRowCount(0);
-        int matches = 0;
-        for (String[] payment : paymentService.readPayments()) {
-            if (payment[0].toLowerCase(java.util.Locale.ROOT)
-                    .contains(query.toLowerCase(java.util.Locale.ROOT))) {
-                tableModel.addRow(new Object[]{
-                    payment[0], findStudentName(payment[0]), payment[1], payment[2]
-                });
-                matches++;
-            }
-        }
-
-        if (matches == 0) {
-            tableModel.addRow(new Object[]{"No matching payments", "", "", ""});
+        String query = txtSearch.getText().trim();
+        sorter.setRowFilter(query.isEmpty() ? null
+                : RowFilter.regexFilter("(?i)"
+                        + java.util.regex.Pattern.quote(query)));
+        int matches = paymentTable.getRowCount();
+        lblSearchResults.setText(matches == 0
+                ? (query.isEmpty() ? "No payment records" : "No matching records found")
+                : matches + " match" + (matches == 1 ? "" : "es"));
+        if (!query.isEmpty() && matches > 0) {
+            paymentTable.setRowSelectionInterval(0, 0);
+            paymentTable.scrollRectToVisible(
+                    paymentTable.getCellRect(0, 0, true));
+        } else {
+            paymentTable.clearSelection();
         }
         setTitle("SDAMS - Payment Management (" + matches + " found)");
     }
 
     private void deletePayment() {
-        String studentId = txtStudentId.getText().trim();
-        if (studentId.isEmpty()) {
-            showError("Select or enter a Student ID to delete.");
+        int selectedRow = paymentTable.getSelectedRow();
+        if (selectedRow < 0) {
+            showError("Select the payment transaction you want to delete.");
             return;
         }
+        int row = paymentTable.convertRowIndexToModel(selectedRow);
+        String studentId = String.valueOf(tableModel.getValueAt(row, 0));
+        String studentName = String.valueOf(tableModel.getValueAt(row, 1));
+        String amount = String.valueOf(tableModel.getValueAt(row, 2));
+        String date = String.valueOf(tableModel.getValueAt(row, 3));
 
         int confirmed = JOptionPane.showConfirmDialog(this,
-                "Delete all payment records for Student ID " + studentId + "?",
+                "Delete this payment for " + studentName + " ("
+                        + studentId + "), RM " + amount + " on " + date + "?",
                 "Confirm Delete",
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.WARNING_MESSAGE);
@@ -223,9 +255,9 @@ public class PaymentManagementForm extends JFrame {
             return;
         }
 
-        if (paymentService.deletePayment(studentId)) {
+        if (paymentService.deletePayment(studentId, amount, date)) {
             JOptionPane.showMessageDialog(this,
-                    "Payment record deleted.",
+                    "Payment transaction deleted.",
                     "Payment Deleted",
                     JOptionPane.INFORMATION_MESSAGE);
             clearForm();
@@ -238,16 +270,12 @@ public class PaymentManagementForm extends JFrame {
     private void loadPayments() {
         tableModel.setRowCount(0);
         ArrayList<String[]> payments = paymentService.readPayments();
-        if (payments.isEmpty()) {
-            tableModel.addRow(new Object[]{"No payment records", "", "", ""});
-        } else {
-            for (String[] payment : payments) {
-                tableModel.addRow(new Object[]{
-                    payment[0], findStudentName(payment[0]), payment[1], payment[2]
-                });
-            }
+        for (String[] payment : payments) {
+            tableModel.addRow(new Object[]{
+                payment[0], findStudentName(payment[0]), payment[1], payment[2]
+            });
         }
-        setTitle("SDAMS - Payment Management");
+        searchPayments();
     }
 
     private String findStudentName(String studentId) {

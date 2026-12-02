@@ -15,7 +15,9 @@ public class ManagerService {
         String password) {
     if (adminId == null || name == null || username == null || password == null
             || adminId.trim().isEmpty() || name.trim().isEmpty()
-            || username.trim().isEmpty() || password.isEmpty()) {
+            || username.trim().isEmpty() || password.isEmpty()
+            || hasRecordDelimiter(adminId) || hasRecordDelimiter(name)
+            || hasRecordDelimiter(username) || hasRecordDelimiter(password)) {
         return false;
     }
     ArrayList<User> users = new FileManager().readUsers();
@@ -33,8 +35,7 @@ public class ManagerService {
             name.trim() + "," +
             "Administrator";
 
-    new FileManager().saveUser(record);
-    return true;
+    return new FileManager().saveUser(record);
     
 }
     
@@ -45,7 +46,9 @@ public class ManagerService {
         String password) {
     if (adminId == null || name == null || username == null || password == null
             || adminId.trim().isEmpty() || name.trim().isEmpty()
-            || username.trim().isEmpty() || password.isEmpty()) {
+            || username.trim().isEmpty() || hasRecordDelimiter(adminId)
+            || hasRecordDelimiter(name) || hasRecordDelimiter(username)
+            || hasRecordDelimiter(password)) {
         return false;
     }
 
@@ -69,17 +72,16 @@ public class ManagerService {
 
             user.setName(name.trim());
             user.setUsername(username.trim());
-            user.setPassword(password);
+            if (!password.isEmpty()) {
+                user.setPassword(password);
+            }
             found = true;
         }
     }
 
-    if (found) {
-        new FileManager().overwriteUsers(users);
-    }
-    return found;
+    return found && new FileManager().overwriteUsers(users);
 }
-    public void deleteAdministrator(
+    public boolean deleteAdministrator(
         String adminId) {
 
     FileManager fileManager =
@@ -88,7 +90,7 @@ public class ManagerService {
     ArrayList<User> users =
             fileManager.readUsers();
 
-    users.removeIf(user ->
+    boolean removed = users.removeIf(user ->
 
             user.getRole()
                     .equals("Administrator")
@@ -100,8 +102,13 @@ public class ManagerService {
 
     );
 
-    fileManager.overwriteUsers(users);
+    return removed && fileManager.overwriteUsers(users);
 }
+
+    private boolean hasRecordDelimiter(String value) {
+        return value.contains(",") || value.contains("\n")
+                || value.contains("\r");
+    }
 
     public void addAdministrator() {
         

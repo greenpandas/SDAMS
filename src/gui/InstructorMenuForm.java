@@ -12,6 +12,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 import service.InstructorService;
+import service.IdGenerator;
 
 public class InstructorMenuForm extends javax.swing.JFrame {
 
@@ -115,6 +116,13 @@ public class InstructorMenuForm extends javax.swing.JFrame {
     private void createSchedule() {
         JPanel form = createForm("Class ID", "Class Name", "Date", "Time");
         JTextField[] fields = fieldsOf(form);
+        fields[0].setEditable(false);
+        try {
+            fields[0].setText(IdGenerator.nextId("C"));
+        } catch (IllegalStateException ex) {
+            showError("A class ID could not be generated. Check that the data folder is writable.");
+            return;
+        }
         if (showForm(form, "Create Schedule")) {
             boolean saved = instructorService.createSchedule(
                     fields[0].getText(), fields[1].getText(),
@@ -127,6 +135,13 @@ public class InstructorMenuForm extends javax.swing.JFrame {
     private void reportIssue() {
         JPanel form = createForm("Issue ID", "Issue Description");
         JTextField[] fields = fieldsOf(form);
+        fields[0].setEditable(false);
+        try {
+            fields[0].setText(IdGenerator.nextId("I"));
+        } catch (IllegalStateException ex) {
+            showError("An issue ID could not be generated. Check that the data folder is writable.");
+            return;
+        }
         if (showForm(form, "Report Issue")) {
             boolean saved = instructorService.reportIssue(
                     fields[0].getText(), fields[1].getText());

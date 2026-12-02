@@ -34,8 +34,7 @@ public class StudentService {
                 "Student".equals(user.getRole())
                 && user.getUserId().equalsIgnoreCase(studentId.trim()));
         boolean instructorExists = users.stream().anyMatch(user ->
-                ("Instructor".equals(user.getRole())
-                || "Instructor".equals(user.getRole()))
+                "Instructor".equals(user.getRole())
                 && user.getUserId().equalsIgnoreCase(instructorId.trim()));
         if (!studentExists || !instructorExists) {
             return false;
@@ -52,12 +51,12 @@ public class StudentService {
                     return false;
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception ex) {
+            return false;
         }
 
-        fileManager.saveRating(studentId.trim() + "," + instructorId.trim()
-                + "," + value);
-        return true;
+        return fileManager.saveRating(studentId.trim() + ","
+                + instructorId.trim() + "," + value);
     }
 
     public boolean addStudent(String studentId, String name,
@@ -79,6 +78,11 @@ public class StudentService {
             }
         }
 
+        if (hasRecordDelimiter(studentId) || hasRecordDelimiter(name)
+                || hasRecordDelimiter(username) || hasRecordDelimiter(password)) {
+            return false;
+        }
+
         String record =
                 studentId.trim() + "," +
                 username.trim() + "," +
@@ -86,8 +90,7 @@ public class StudentService {
                 name.trim() + "," +
                 "Student";
 
-        fileManager.saveUser(record);
-        return true;
+        return fileManager.saveUser(record);
     }
 
     public boolean updateStudent(String studentId, String name,
@@ -96,7 +99,11 @@ public class StudentService {
         if (studentId == null || studentId.trim().isEmpty()
                 || name == null || name.trim().isEmpty()
                 || username == null || username.trim().isEmpty()
-                || password == null || password.isEmpty()) {
+                || password == null) {
+            return false;
+        }
+        if (hasRecordDelimiter(studentId) || hasRecordDelimiter(name)
+                || hasRecordDelimiter(username) || hasRecordDelimiter(password)) {
             return false;
         }
 
@@ -113,17 +120,15 @@ public class StudentService {
                     && user.getUserId().equals(studentId.trim())) {
                 user.setName(name);
                 user.setUsername(username);
-                user.setPassword(password);
+                if (!password.isEmpty()) {
+                    user.setPassword(password);
+                }
                 found = true;
                 break;
             }
         }
 
-        if (found) {
-            fileManager.overwriteUsers(users);
-        }
-
-        return found;
+        return found && fileManager.overwriteUsers(users);
     }
 
     public boolean deleteStudent(String studentId) {
@@ -138,11 +143,12 @@ public class StudentService {
                 -> user.getRole().equals("Student")
                 && user.getUserId().equals(studentId.trim()));
 
-        if (removed) {
-            fileManager.overwriteUsers(users);
-        }
+        return removed && fileManager.overwriteUsers(users);
+    }
 
-        return removed;
+    private boolean hasRecordDelimiter(String value) {
+        return value.contains(",") || value.contains("\n")
+                || value.contains("\r");
     }
 
     public void addStudent() {

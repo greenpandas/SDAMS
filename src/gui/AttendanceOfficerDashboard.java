@@ -22,11 +22,11 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 import javax.swing.WindowConstants;
+import model.User;
 
 public class AttendanceOfficerDashboard extends JFrame {
 
     private static final String ATTENDANCE_FILE = "data/attendance.txt";
-    private static final String STUDENTS_FILE = "data/students.txt";
 
     private JButton btnRecordAttendance;
     private JButton btnViewAttendance;
@@ -194,7 +194,11 @@ public class AttendanceOfficerDashboard extends JFrame {
                 return;
             }
 
-            new FileManager().saveAttendance(studentId + "," + date + "," + status);
+            if (!new FileManager().saveAttendance(
+                    studentId + "," + date + "," + status)) {
+                showError(dialog, "Attendance could not be saved. Check file access and try again.");
+                return;
+            }
             JOptionPane.showMessageDialog(dialog,
                     "Attendance recorded successfully.");
             dialog.dispose();
@@ -226,16 +230,11 @@ public class AttendanceOfficerDashboard extends JFrame {
 
     // ----- File helpers -----
     private boolean studentExists(String studentId) {
-        try (BufferedReader reader =
-                new BufferedReader(new FileReader(STUDENTS_FILE))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String[] data = line.split(",");
-                if (data.length > 0 && data[0].trim().equalsIgnoreCase(studentId)) {
-                    return true;
-                }
+        for (User user : new FileManager().readUsers()) {
+            if ("Student".equals(user.getRole())
+                    && user.getUserId().equalsIgnoreCase(studentId)) {
+                return true;
             }
-        } catch (Exception ignored) {
         }
         return false;
     }
