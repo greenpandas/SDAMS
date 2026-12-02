@@ -15,6 +15,9 @@ import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.border.Border;
 import javax.swing.table.DefaultTableModel;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.GridLayout;
 import model.ClassSchedule;
 import model.User;
 import service.ClassCatalogue;
@@ -195,6 +198,8 @@ public final class ManagementFormBehaviorTest {
                 JTextField classId = field(create, "classId", JTextField.class);
                 JTextField instructorId = field(create, "instructorId", JTextField.class);
                 JTextField instructorName = field(create, "instructorName", JTextField.class);
+                JComboBox<String> classNameSelector =
+                        field(create, "className", JComboBox.class);
                 assertTrue(!classId.isEditable() && classId.getText().startsWith("CLS"),
                         "create schedule uses an automatically generated read-only ID");
                 assertTrue(!instructorId.isEditable()
@@ -205,6 +210,25 @@ public final class ManagementFormBehaviorTest {
                         "create schedule displays the instructor name read-only");
                 assertTrue(!containsComponent(create, JTable.class),
                         "create schedule is a dedicated form without a management table");
+                create.pack();
+                create.setSize(create.getMinimumSize());
+                create.validate();
+                GridBagLayout formLayout =
+                        (GridBagLayout) classNameSelector.getParent().getLayout();
+                GridBagConstraints classNameConstraints =
+                        formLayout.getConstraints(classNameSelector);
+                assertTrue(classNameConstraints.weightx > 0
+                                && classNameConstraints.fill == GridBagConstraints.HORIZONTAL,
+                        "class name selector expands to show its full value");
+                assertTrue(classNameSelector.getWidth() >= 350,
+                        "class name selector remains wide at the minimum dialog size");
+                JButton createButton = button(create, "Create Schedule");
+                assertEquals(3, ((GridLayout) createButton.getParent().getLayout())
+                        .getColumns(),
+                        "create schedule actions receive equal, full-width buttons");
+                assertTrue(createButton.getWidth()
+                                >= createButton.getPreferredSize().width,
+                        "Create Schedule button fits its full label");
 
                 DefaultTableModel scheduleModel =
                         field(manage, "tableModel", DefaultTableModel.class);
@@ -217,6 +241,16 @@ public final class ManagementFormBehaviorTest {
                         "schedule management is scoped to the logged-in instructor");
                 assertTrue(!hasButton(manage, "Search") && !hasButton(manage, "Add Schedule"),
                         "schedule management has live search and does not create schedules");
+                manage.pack();
+                manage.setSize(manage.getMinimumSize());
+                manage.validate();
+                JButton updateSchedule = button(manage, "Update / Reschedule");
+                assertEquals(4, ((GridLayout) updateSchedule.getParent().getLayout())
+                        .getColumns(),
+                        "management actions receive equal-width buttons for full labels");
+                assertTrue(updateSchedule.getWidth()
+                                >= updateSchedule.getPreferredSize().width,
+                        "Update / Reschedule button fits its full label");
                 String className = String.valueOf(scheduleModel.getValueAt(0, 1));
                 search.setText(className);
                 assertTrue(table.getRowCount() > 0 && table.getSelectedRow() == 0,

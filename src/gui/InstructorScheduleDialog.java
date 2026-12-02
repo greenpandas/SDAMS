@@ -110,8 +110,9 @@ public final class InstructorScheduleDialog extends JDialog {
         split.setResizeWeight(0.72);
         root.add(split, BorderLayout.CENTER);
 
-        JPanel actions = new JPanel();
+        JPanel actions = new JPanel(new java.awt.GridLayout(1, 4, 8, 0));
         actions.setOpaque(false);
+        actions.setPreferredSize(new Dimension(0, 48));
         javax.swing.JButton edit = UiTheme.createUpdateButton("Update / Reschedule");
         javax.swing.JButton cancel = UiTheme.createDangerButton("Cancel Schedule");
         javax.swing.JButton clear = UiTheme.createSecondaryButton("Clear Selection");
