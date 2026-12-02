@@ -14,6 +14,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.plaf.basic.BasicButtonUI;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.JTableHeader;
@@ -48,7 +49,33 @@ public final class UiTheme {
 
     public static JButton createButton(String text, Color background) {
         JButton button = new JButton(text);
+        button.setUI(new BasicButtonUI());
         configureButton(button, background, false);
+        return button;
+    }
+
+    public static JButton createPrimaryButton(String text) {
+        return createSemanticButton(text, new Color(31, 78, 120), Color.WHITE);
+    }
+
+    public static JButton createSecondaryButton(String text) {
+        return createSemanticButton(text, new Color(217, 231, 245),
+                new Color(23, 54, 93));
+    }
+
+    public static JButton createUpdateButton(String text) {
+        return createSemanticButton(text, new Color(46, 125, 50), Color.WHITE);
+    }
+
+    public static JButton createDangerButton(String text) {
+        return createSemanticButton(text, new Color(179, 38, 30), Color.WHITE);
+    }
+
+    public static JButton createSemanticButton(String text, Color background,
+            Color foreground) {
+        JButton button = new JButton(text);
+        button.setUI(new BasicButtonUI());
+        configureButton(button, background, foreground, false);
         return button;
     }
 
@@ -67,36 +94,47 @@ public final class UiTheme {
 
     private static void configureButton(JButton button, Color background,
             boolean navigation) {
+        configureButton(button, background, Color.WHITE, navigation);
+    }
+
+    private static void configureButton(JButton button, Color background,
+            Color foreground, boolean navigation) {
         Color normal = background;
         Color hover = navigation ? new Color(51, 65, 85) : background.darker();
         Color pressed = navigation ? new Color(15, 23, 42)
                 : background.darker().darker();
-        Color disabled = new Color(71, 85, 105);
+        boolean lightBackground = luminance(background) > 0.55;
+        Color disabled = lightBackground
+                ? new Color(226, 232, 240) : new Color(71, 85, 105);
+        Color disabledForeground = lightBackground
+                ? new Color(71, 85, 105) : new Color(241, 245, 249);
         button.setFont(SEGOU_UI_BOLD);
-        button.setForeground(Color.WHITE);
+        button.setForeground(foreground);
         button.setBackground(normal);
         button.setOpaque(true);
         button.setContentAreaFilled(true);
         button.setBorderPainted(true);
         button.setFocusPainted(false);
         button.setMargin(new Insets(8, 16, 8, 16));
+        button.setPreferredSize(new Dimension(
+                Math.max(button.getPreferredSize().width, 92), 42));
         button.setCursor(new java.awt.Cursor(java.awt.Cursor.HAND_CURSOR));
         button.setRolloverEnabled(true);
         button.getAccessibleContext().setAccessibleName(button.getText());
         button.getModel().addChangeListener(event -> {
             if (!button.isEnabled()) {
                 button.setBackground(disabled);
-                button.setForeground(new Color(226, 232, 240));
+                button.setForeground(disabledForeground);
             } else if (button.getModel().isPressed()
                     && button.getModel().isArmed()) {
                 button.setBackground(pressed);
-                button.setForeground(Color.WHITE);
+                button.setForeground(foreground);
             } else if (button.getModel().isRollover()) {
                 button.setBackground(hover);
-                button.setForeground(Color.WHITE);
+                button.setForeground(foreground);
             } else {
                 button.setBackground(normal);
-                button.setForeground(Color.WHITE);
+                button.setForeground(foreground);
             }
         });
         button.setBorder(BorderFactory.createCompoundBorder(
@@ -106,7 +144,7 @@ public final class UiTheme {
             @Override
             public void focusGained(java.awt.event.FocusEvent event) {
                 button.setBorder(BorderFactory.createCompoundBorder(
-                        BorderFactory.createLineBorder(new Color(255, 255, 255), 2),
+                        BorderFactory.createLineBorder(new Color(245, 158, 11), 3),
                         BorderFactory.createCompoundBorder(
                                 BorderFactory.createLineBorder(new Color(15, 23, 42), 2),
                                 BorderFactory.createEmptyBorder(5, 13, 5, 13))));
@@ -119,6 +157,11 @@ public final class UiTheme {
                         BorderFactory.createEmptyBorder(7, 15, 7, 15)));
             }
         });
+    }
+
+    private static double luminance(Color color) {
+        return (0.2126 * color.getRed() + 0.7152 * color.getGreen()
+                + 0.0722 * color.getBlue()) / 255.0;
     }
 
     public static JPanel createCardPanel() {

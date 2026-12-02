@@ -71,15 +71,13 @@ public class StaffViewForm extends JFrame {
         top.setBorder(BorderFactory.createEmptyBorder(0, 0, 12, 0));
         JLabel searchLabel = UiTheme.createFieldLabel("Search staff");
         UiTheme.styleField(txtSearch);
-        JButton btnSearch = UiTheme.createButton("Search", UiTheme.PRIMARY);
-        JButton btnRefresh = UiTheme.createButton("Refresh", UiTheme.SUCCESS);
-        JButton btnBack = UiTheme.createButton("Back", new java.awt.Color(71, 85, 105));
+        JButton btnRefresh = UiTheme.createUpdateButton("Refresh");
+        JButton btnBack = UiTheme.createSecondaryButton("Back");
 
-        JPanel searchRow = new JPanel(new GridLayout(1, 6, 10, 10));
+        JPanel searchRow = new JPanel(new GridLayout(1, 5, 10, 10));
         searchRow.setOpaque(false);
         searchRow.add(searchLabel);
         searchRow.add(txtSearch);
-        searchRow.add(btnSearch);
         searchRow.add(btnRefresh);
         searchRow.add(btnBack);
         searchRow.add(lblCount);
@@ -92,10 +90,8 @@ public class StaffViewForm extends JFrame {
         root.add(body, BorderLayout.CENTER);
         setContentPane(root);
 
-        btnSearch.addActionListener(evt -> searchStaff());
         btnRefresh.addActionListener(evt -> loadStaff());
         btnBack.addActionListener(evt -> dispose());
-        txtSearch.addActionListener(evt -> searchStaff());
         txtSearch.getDocument().addDocumentListener(
                 new javax.swing.event.DocumentListener() {
                     public void insertUpdate(javax.swing.event.DocumentEvent event) {
@@ -133,10 +129,6 @@ public class StaffViewForm extends JFrame {
             }
         }
         return count;
-    }
-
-    private void searchStaff() {
-        filterStaff();
     }
 
     private void filterStaff() {

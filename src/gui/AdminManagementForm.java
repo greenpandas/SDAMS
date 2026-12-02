@@ -120,26 +120,27 @@ public class AdminManagementForm extends javax.swing.JFrame {
 
         JPanel actions = new JPanel(new java.awt.GridLayout(2, 2, 8, 8));
         actions.setOpaque(false);
-        btnAdd = UiTheme.createButton("Add", UiTheme.SUCCESS);
-        JButton btnSearch = UiTheme.createButton("Search", UiTheme.PRIMARY);
-        btnUpdate = UiTheme.createButton("Update", UiTheme.PRIMARY);
-        btnDelete = UiTheme.createButton("Delete", UiTheme.DANGER);
-        JButton btnClear = UiTheme.createButton("Clear", new java.awt.Color(100, 116, 139));
-        JButton btnViewAll = UiTheme.createButton("View All", UiTheme.PRIMARY);
-        JButton btnBack = UiTheme.createButton("Back", new java.awt.Color(71, 85, 105));
+        btnAdd = UiTheme.createPrimaryButton("Add");
+        btnUpdate = UiTheme.createUpdateButton("Update");
+        btnDelete = UiTheme.createDangerButton("Delete");
+        JButton btnClear = UiTheme.createSecondaryButton("Clear");
+        JButton btnViewAll = UiTheme.createSecondaryButton("View All");
+        JButton btnBack = UiTheme.createSecondaryButton("Back");
 
         actions.add(btnAdd);
-        actions.add(btnSearch);
         actions.add(btnUpdate);
         actions.add(btnDelete);
         actions.add(btnClear);
-        actions.add(btnViewAll);
 
         c.gridy = 8;
         c.gridwidth = 2;
         form.add(actions, c);
+        JPanel navigationActions = new JPanel(new java.awt.GridLayout(1, 2, 8, 8));
+        navigationActions.setOpaque(false);
+        navigationActions.add(btnViewAll);
+        navigationActions.add(btnBack);
         c.gridy = 9;
-        form.add(btnBack, c);
+        form.add(navigationActions, c);
 
         body.add(tablePanel, BorderLayout.WEST);
         body.add(form, BorderLayout.CENTER);
@@ -147,11 +148,13 @@ public class AdminManagementForm extends javax.swing.JFrame {
         setContentPane(root);
 
         btnAdd.addActionListener(evt -> addAdministrator());
-        btnSearch.addActionListener(evt -> filterAdministrators());
         btnUpdate.addActionListener(evt -> updateAdministrator());
         btnDelete.addActionListener(evt -> deleteAdministrator());
         btnClear.addActionListener(evt -> clearFields());
-        btnViewAll.addActionListener(evt -> loadAdministrators());
+        btnViewAll.addActionListener(evt -> {
+            txtSearch.setText("");
+            loadAdministrators();
+        });
         btnBack.addActionListener(evt -> backToManager());
 
         adminTable.getSelectionModel().addListSelectionListener(
@@ -224,10 +227,6 @@ public class AdminManagementForm extends javax.swing.JFrame {
                     "ID or username already exists, or fields are invalid.",
                     "Administrator Not Added", JOptionPane.ERROR_MESSAGE);
         }
-    }
-
-    private void searchAdministrator() {
-        filterAdministrators();
     }
 
     private void updateAdministrator() {
@@ -355,7 +354,7 @@ public class AdminManagementForm extends javax.swing.JFrame {
                 "(?i)" + java.util.regex.Pattern.quote(query)));
         int matches = adminTable.getRowCount();
         lblSearchResults.setText(matches == 0
-                ? "No matching administrator found."
+                ? "No matching records found"
                 : matches + " match" + (matches == 1 ? "" : "es"));
         if (matches > 0) {
             adminTable.setRowSelectionInterval(0, 0);

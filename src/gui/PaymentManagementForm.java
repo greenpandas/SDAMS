@@ -128,32 +128,30 @@ public class PaymentManagementForm extends JFrame {
         addField(form, c, 3, "Amount *", txtAmount);
         addField(form, c, 5, "Payment Date *", txtPaymentDate);
 
-        JPanel actions = new JPanel(new GridLayout(3, 2, 8, 8));
+        JPanel actions = new JPanel(new GridLayout(2, 2, 8, 8));
         actions.setOpaque(false);
-        btnAddPayment = UiTheme.createButton("Add Payment", UiTheme.SUCCESS);
-        JButton btnSearch = UiTheme.createButton("Search Payment", UiTheme.PRIMARY);
-        JButton btnDelete = UiTheme.createButton("Delete Payment", UiTheme.DANGER);
-        JButton btnClear = UiTheme.createButton("Clear", new java.awt.Color(71, 85, 105));
-        JButton btnViewAll = UiTheme.createButton("View All", UiTheme.PRIMARY);
-        JButton btnBack = UiTheme.createButton("Back", new java.awt.Color(71, 85, 105));
+        btnAddPayment = UiTheme.createPrimaryButton("Add Payment");
+        JButton btnDelete = UiTheme.createDangerButton("Delete Payment");
+        JButton btnClear = UiTheme.createSecondaryButton("Clear");
+        JButton btnViewAll = UiTheme.createSecondaryButton("View All");
+        JButton btnBack = UiTheme.createSecondaryButton("Back");
 
         actions.add(btnAddPayment);
-        actions.add(btnSearch);
         actions.add(btnDelete);
         actions.add(btnClear);
         actions.add(btnViewAll);
-        actions.add(btnBack);
 
         c.gridy = 7;
         c.insets = new Insets(14, 6, 6, 6);
         form.add(actions, c);
+        c.gridy = 8;
+        form.add(btnBack, c);
         body.add(form, BorderLayout.CENTER);
 
         root.add(body, BorderLayout.CENTER);
         setContentPane(root);
 
         btnAddPayment.addActionListener(evt -> addPayment());
-        btnSearch.addActionListener(evt -> searchPayments());
         btnDelete.addActionListener(evt -> deletePayment());
         btnClear.addActionListener(evt -> clearForm());
         btnViewAll.addActionListener(evt -> {
