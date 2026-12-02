@@ -128,45 +128,45 @@ public class InstructorMenuForm extends javax.swing.JFrame {
                 new LoginForm().setVisible(true);
                 dispose();
             }
-
-            private JPanel createUpcomingSchedules() {
-                JPanel panel = new JPanel(new BorderLayout());
-                panel.setOpaque(false);
-                panel.setBorder(BorderFactory.createEmptyBorder(0, 24, 24, 24));
-                JLabel heading = new JLabel("Upcoming Class Schedules");
-                heading.setFont(UiTheme.SEGOU_UI_BOLD);
-                heading.setForeground(UiTheme.TEXT);
-                heading.setBorder(BorderFactory.createEmptyBorder(0, 0, 10, 0));
-                panel.add(heading, BorderLayout.NORTH);
-
-                DefaultTableModel model = new DefaultTableModel(
-                        new Object[]{"Class", "Date", "Start Time", "Status"}, 0) {
-                    @Override
-                    public boolean isCellEditable(int row, int column) {
-                        return false;
-                    }
-                };
-                LocalDateTime now = LocalDateTime.now();
-                for (ClassSchedule schedule : instructorService.searchSchedules(
-                        "", ClassSchedule.SCHEDULED)) {
-                    if (LocalDateTime.of(schedule.getDate(), schedule.getStartTime())
-                            .isAfter(now)) {
-                        model.addRow(new Object[]{schedule.getClassName(),
-                            schedule.getDate(), schedule.getStartTime(),
-                            schedule.getStatus()});
-                    }
-                }
-                JTable table = new JTable(model);
-                UiTheme.styleTable(table);
-                panel.add(new JScrollPane(table), BorderLayout.CENTER);
-                if (model.getRowCount() == 0) {
-                    JLabel empty = new JLabel("No upcoming schedules.");
-                    empty.setForeground(UiTheme.MUTED);
-                    panel.add(empty, BorderLayout.SOUTH);
-                }
-                return panel;
-            }
         });
+    }
+
+    private JPanel createUpcomingSchedules() {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setOpaque(false);
+        panel.setBorder(BorderFactory.createEmptyBorder(0, 24, 24, 24));
+        JLabel heading = new JLabel("Upcoming Class Schedules");
+        heading.setFont(UiTheme.SEGOU_UI_BOLD);
+        heading.setForeground(UiTheme.TEXT);
+        heading.setBorder(BorderFactory.createEmptyBorder(0, 0, 10, 0));
+        panel.add(heading, BorderLayout.NORTH);
+
+        DefaultTableModel model = new DefaultTableModel(
+                new Object[]{"Class", "Date", "Start Time", "Status"}, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+        LocalDateTime now = LocalDateTime.now();
+        for (ClassSchedule schedule : instructorService.searchSchedules(
+                "", ClassSchedule.SCHEDULED)) {
+            if (LocalDateTime.of(schedule.getDate(), schedule.getStartTime())
+                    .isAfter(now)) {
+                model.addRow(new Object[]{schedule.getClassName(),
+                    schedule.getDate(), schedule.getStartTime(),
+                    schedule.getStatus()});
+            }
+        }
+        JTable table = new JTable(model);
+        UiTheme.styleTable(table);
+        panel.add(new JScrollPane(table), BorderLayout.CENTER);
+        if (model.getRowCount() == 0) {
+            JLabel empty = new JLabel("No upcoming schedules.");
+            empty.setForeground(UiTheme.MUTED);
+            panel.add(empty, BorderLayout.SOUTH);
+        }
+        return panel;
     }
 
     private void createSchedule() {
