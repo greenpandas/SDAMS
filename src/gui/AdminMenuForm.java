@@ -37,8 +37,8 @@ public class AdminMenuForm extends javax.swing.JFrame {
         javax.swing.JButton btnManageStudents = UiTheme.createNavigationButton("Manage Students");
         javax.swing.JButton btnPayments = UiTheme.createNavigationButton("Payments");
         javax.swing.JButton btnStaff = UiTheme.createNavigationButton("View Staff");
-        javax.swing.JButton btnLogout = UiTheme.createNavigationButton("Logout");
-        btnLogout.setBackground(UiTheme.DANGER);
+        javax.swing.JButton btnLogout = UiTheme.createNavigationButton(
+                "Logout", UiTheme.DANGER);
 
         navigation.add(btnOverview);
         navigation.add(Box.createRigidArea(new Dimension(0, 4)));
