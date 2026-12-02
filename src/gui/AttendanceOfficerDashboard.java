@@ -9,6 +9,7 @@ import java.awt.GridLayout;
 import java.awt.Insets;
 import java.io.BufferedReader;
 import java.io.FileReader;
+import java.util.List;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import javax.swing.BorderFactory;
@@ -21,12 +22,14 @@ import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JTextField;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
 import javax.swing.WindowConstants;
-import model.User;
+import javax.swing.table.DefaultTableModel;
+import model.Attendance;
+import model.ClassSchedule;
 import service.AttendanceService;
 import service.DropdownService;
-import java.util.List;
 
 public class AttendanceOfficerDashboard extends JFrame {
 
@@ -56,8 +59,7 @@ public class AttendanceOfficerDashboard extends JFrame {
         JButton btnOverview = UiTheme.createNavigationButton("Overview");
         btnRecordAttendance = UiTheme.createNavigationButton("Record Attendance");
         btnViewAttendance = UiTheme.createNavigationButton("View Attendance");
-        btnLogout = UiTheme.createNavigationButton("Logout");
-        btnLogout.setBackground(UiTheme.DANGER);
+        btnLogout = UiTheme.createNavigationButton("Logout", UiTheme.DANGER);
 
         JPanel navigation = new JPanel();
         navigation.setOpaque(false);
@@ -98,10 +100,7 @@ public class AttendanceOfficerDashboard extends JFrame {
                 "Record and review student attendance"), BorderLayout.NORTH);
         top.add(cards, BorderLayout.CENTER);
         content.add(top, BorderLayout.NORTH);
-        content.add(UiTheme.createRecentTablePanel("Recent Attendance",
-                ATTENDANCE_FILE,
-                new String[]{"Student ID", "Class ID", "Date", "Status"}),
-                BorderLayout.CENTER);
+        content.add(createRecentAttendancePanel(), BorderLayout.CENTER);
 
         root.add(sidebar, BorderLayout.WEST);
         root.add(content, BorderLayout.CENTER);
@@ -111,9 +110,7 @@ public class AttendanceOfficerDashboard extends JFrame {
         btnOverview.addActionListener(evt -> refreshDashboard());
         btnRecordAttendance.addActionListener(evt -> showRecordDialog());
         btnViewAttendance.addActionListener(evt
-                -> new FileTableForm("Attendance Records", ATTENDANCE_FILE,
-                        new String[]{"Student ID", "Class ID", "Date", "Status"})
-                        .setVisible(true));
+                -> new AttendanceTableDialog(this, null, false).setVisible(true));
         btnLogout.addActionListener(evt -> logout());
     }
 
@@ -296,6 +293,42 @@ public class AttendanceOfficerDashboard extends JFrame {
     private void showError(java.awt.Component parent, String message) {
         JOptionPane.showMessageDialog(parent, message, "Invalid Input",
                 JOptionPane.WARNING_MESSAGE);
+    }
+
+    private JPanel createRecentAttendancePanel() {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setOpaque(false);
+        panel.add(UiTheme.createHeader("Recent Attendance",
+                "Readable class and student details"), BorderLayout.NORTH);
+        DefaultTableModel model = new DefaultTableModel(new Object[]{
+            "Student", "Class", "Discipline", "Instructor", "Date", "Time",
+            "Status"}, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+        DropdownService lookups = new DropdownService();
+        List<Attendance> entries = new AttendanceService().getAttendance(
+                null, null, null, null);
+        for (int i = 0; i < entries.size() && i < 10; i++) {
+            Attendance entry = entries.get(i);
+            ClassSchedule schedule = entry.getClassId().isEmpty()
+                    ? null : lookups.getClassSchedule(entry.getClassId());
+            String className = schedule == null ? "Legacy / unresolved"
+                    : schedule.getClassName();
+            model.addRow(new Object[]{lookups.getStudentName(entry.getStudentId()),
+                className, schedule == null ? "—"
+                        : lookups.getDiscipline(schedule.getClassName()),
+                schedule == null || schedule.getInstructorId().isEmpty() ? "—"
+                        : lookups.getInstructorName(schedule.getInstructorId()),
+                entry.getDate(), schedule == null ? "—"
+                        : schedule.getStartTime(), entry.getStatus()});
+        }
+        JTable table = new JTable(model);
+        UiTheme.styleTable(table);
+        panel.add(new JScrollPane(table), BorderLayout.CENTER);
+        return panel;
     }
 
     private void refreshDashboard() {

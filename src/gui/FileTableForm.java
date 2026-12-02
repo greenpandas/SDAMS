@@ -102,6 +102,33 @@ public class FileTableForm extends JFrame {
                     continue;
                 }
                 Object[] row = new Object[columns.length];
+                if (isClassesFile()) {
+                    row[0] = data.length > 0 ? data[0].trim() : "";
+                    if (columns.length > 1) {
+                        row[1] = data.length > 1 ? data[1].trim() : "";
+                    }
+                    if (columns.length > 2) {
+                        row[2] = data.length > 2 ? data[2].trim() : "";
+                    }
+                    if (columns.length > 3) {
+                        row[3] = data.length > 3 ? data[3].trim() : "";
+                    }
+                    if (columns.length > 4) {
+                        String instructorId = data.length > 4 ? data[4].trim() : "";
+                        row[4] = instructorId.isEmpty() ? "Not assigned"
+                                : new service.DropdownService()
+                                        .getInstructorLabel(instructorId);
+                    }
+                    if (columns.length > 5) {
+                        row[5] = data.length > 5 ? data[5].trim() : "60";
+                    }
+                    if (columns.length > 6) {
+                        row[6] = data.length > 6 && !data[6].trim().isEmpty()
+                                ? data[6].trim() : "Scheduled";
+                    }
+                    tableModel.addRow(row);
+                    continue;
+                }
                 if (columns.length == 4 && isAttendanceFile()
                         && data.length == 3) {
                     row[0] = data[0].trim();
@@ -127,6 +154,10 @@ public class FileTableForm extends JFrame {
 
     private boolean isAttendanceFile() {
         return filePath.replace('\\', '/').endsWith("/attendance.txt");
+    }
+
+    private boolean isClassesFile() {
+        return filePath.replace('\\', '/').endsWith("/classes.txt");
     }
 
     private void filter() {

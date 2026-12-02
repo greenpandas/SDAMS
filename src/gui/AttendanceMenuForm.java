@@ -31,8 +31,8 @@ public class AttendanceMenuForm extends javax.swing.JFrame {
 
         javax.swing.JButton btnOverview = UiTheme.createNavigationButton("Overview");
         javax.swing.JButton btnRecords = UiTheme.createNavigationButton("Attendance Records");
-        javax.swing.JButton btnLogout = UiTheme.createNavigationButton("Logout");
-        btnLogout.setBackground(UiTheme.DANGER);
+        javax.swing.JButton btnLogout = UiTheme.createNavigationButton(
+                "Logout", UiTheme.DANGER);
         navigation.add(btnOverview);
         navigation.add(Box.createRigidArea(new Dimension(0, 4)));
         navigation.add(btnRecords);
@@ -62,10 +62,7 @@ public class AttendanceMenuForm extends javax.swing.JFrame {
         setContentPane(root);
 
         btnRecords.addActionListener(evt
-                -> new FileTableForm("Attendance Records",
-                        "data/attendance.txt",
-                        new String[]{"Student ID", "Class ID", "Date", "Status"})
-                        .setVisible(true));
+                -> new AttendanceTableDialog(this, null, false).setVisible(true));
         btnLogout.addActionListener(evt -> {
             if (JOptionPane.showConfirmDialog(this,
                     "Are you sure you want to log out?", "Logout",

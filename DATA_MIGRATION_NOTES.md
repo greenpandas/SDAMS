@@ -1,0 +1,16 @@
+# SDAMS data migration notes
+
+The application migrates legacy text files at login. Before replacing any changed file, it preserves the original at `data/backups/<filename>.pre-migration.bak`. If that checked-in baseline exists but differs from the user's current file, it creates a uniquely timestamped backup instead of overwriting either copy. Files are staged in the `data` directory and atomically replaced when the file system supports it. `users.txt`, `payments.txt`, equipment, and existing booking rows are not deleted or reseeded; bookings are appended only for newly created demonstration schedules/sessions.
+
+| File | Legacy format | Current format | Migration |
+|---|---|---|---|
+| `classes.txt` | `classId,className,date,time` (some installations also have `instructorId`) | `classId,className,date,time,instructorId,durationMinutes,status` | Keeps existing class rows and IDs, defaults duration to 60 minutes, and marks elapsed sessions Completed. Ensures two relative-date upcoming sessions in each of Karate, Judo, Taekwondo, MMA, and Self-Defence, without removing existing schedules. |
+| `ratings.txt` | `studentId,instructorId,rating` | `studentId,instructorId,classId,rating,ratedAt` | Keeps existing rating values. Legacy rows have no reliable class identity, so their class ID remains empty rather than being inferred from a booking. |
+| `attendance.txt` | `studentId,date,status` (or `studentId,classId,date,status`) | `studentId,classId,date,status,recordedAt` | Keeps the student, date, and status; a legacy class link is added only when exactly one booked class matches that student and date. Ambiguous or unresolved links remain empty. |
+| `issues.txt` | `issueId,description` or the prior five-column status format | `issueId,description,category,priority,reportedBy,reportedDate,relatedEquipmentId,status,resolvedDate,resolutionNotes` | Keeps each issue and its prior status/resolution details, defaulting missing legacy metadata and status to General/Medium/Legacy/Open. |
+| `bookings.txt` | `studentId,classId,status` | unchanged | Existing rows remain untouched. Appends Booked rows only for newly seeded future schedules and completed demonstration sessions, avoiding duplicate student/class pairs. |
+| `instructor-profiles.txt` | Not present | `instructorId,specialisation` | Adds demo specialisations for the existing instructor accounts; lookup code returns Not specified for profiles without a matching entry. |
+
+New schedules use generated `CLS` IDs and the catalogue maintained in `service.ClassCatalogue`; the migration adds Booked students for schedules it creates. It also adds a small set of completed, class-linked demonstration sessions with attendance and ratings, idempotently. New ratings and attendance records include a class reference and timestamp. New facility issues start Open. Instructor specialisations are maintained in `instructor-profiles.txt`, separate from account credentials. Demo account credentials are not modified.
+
+The checked-in files under `data/backups/` preserve the pre-migration versions that shipped with this repository. For user-created data, the login migration makes a one-time backup before applying the same transformations.

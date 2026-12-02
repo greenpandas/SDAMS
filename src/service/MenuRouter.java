@@ -21,7 +21,7 @@ public class MenuRouter {
                 break;
 
             case "Instructor":
-                showInstructorMenu();
+                showInstructorMenu(user);
                 break;
 
             case "Student":
@@ -142,12 +142,12 @@ while(running)
     }
 }
 
-    private void showInstructorMenu() {
+    private void showInstructorMenu(User user) {
 
     Scanner scanner = new Scanner(System.in);
 
     InstructorService instructorService =
-            new InstructorService();
+            new InstructorService(user.getUserId());
 
     boolean running = true;
 

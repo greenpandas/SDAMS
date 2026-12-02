@@ -9,7 +9,12 @@ import javax.swing.BoxLayout;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.table.DefaultTableModel;
+import model.FacilityIssue;
+import service.DropdownService;
 import service.FacilitiesService;
 import service.IdGenerator;
 
@@ -37,8 +42,8 @@ public class FacilitiesMenuForm extends javax.swing.JFrame {
         javax.swing.JButton btnEquipment = UiTheme.createNavigationButton("Equipment");
         javax.swing.JButton btnAddEquipment = UiTheme.createNavigationButton("Add Equipment");
         javax.swing.JButton btnIssues = UiTheme.createNavigationButton("Facility Issues");
-        javax.swing.JButton btnLogout = UiTheme.createNavigationButton("Logout");
-        btnLogout.setBackground(UiTheme.DANGER);
+        javax.swing.JButton btnLogout = UiTheme.createNavigationButton(
+                "Logout", UiTheme.DANGER);
         navigation.add(btnOverview);
         navigation.add(Box.createRigidArea(new Dimension(0, 4)));
         navigation.add(btnEquipment);
@@ -56,7 +61,9 @@ public class FacilitiesMenuForm extends javax.swing.JFrame {
 
         JPanel content = new JPanel(new BorderLayout());
         content.setBackground(UiTheme.CONTENT);
-        content.add(UiTheme.createHeader("Facilities Dashboard",
+        JPanel dashboardTop = new JPanel(new BorderLayout());
+        dashboardTop.setOpaque(false);
+        dashboardTop.add(UiTheme.createHeader("Facilities Dashboard",
                 "Equipment and facility issue overview"), BorderLayout.NORTH);
 
         JPanel cards = new JPanel(new GridLayout(1, 2, 18, 18));
@@ -66,29 +73,21 @@ public class FacilitiesMenuForm extends javax.swing.JFrame {
                 String.valueOf(UiTheme.countLines("data/equipment.txt")),
                 "Equipment records"));
         cards.add(UiTheme.createStatCard("Open Issues",
-                String.valueOf(UiTheme.countLines("data/issues.txt")),
-                "Reported issues"));
-        content.add(cards, BorderLayout.NORTH);
-        content.add(UiTheme.createRecentTablePanel("Recent Facility Issues",
-                "data/issues.txt",
-                new String[]{"Issue ID", "Description"}),
+                String.valueOf(new FacilitiesService()
+                        .getIssues("Open", null).size()),
+                "Awaiting action"));
+        dashboardTop.add(cards, BorderLayout.CENTER);
+        content.add(dashboardTop, BorderLayout.NORTH);
+        content.add(createRecentIssuePanel(),
                 BorderLayout.CENTER);
 
         root.add(sidebar, BorderLayout.WEST);
         root.add(content, BorderLayout.CENTER);
         setContentPane(root);
 
-        btnEquipment.addActionListener(evt
-                -> new FileTableForm("Equipment Records",
-                        "data/equipment.txt",
-                        new String[]{"Equipment ID", "Equipment Name"})
-                        .setVisible(true));
+        btnEquipment.addActionListener(evt -> showEquipmentRecords());
         btnAddEquipment.addActionListener(evt -> showAddEquipmentDialog());
-        btnIssues.addActionListener(evt
-                -> new FileTableForm("Facility Issues",
-                        "data/issues.txt",
-                        new String[]{"Issue ID", "Description"})
-                        .setVisible(true));
+        btnIssues.addActionListener(evt -> new FacilityIssueDialog(this).setVisible(true));
         btnOverview.addActionListener(evt -> {
             FacilitiesMenuForm refreshed = new FacilitiesMenuForm();
             refreshed.setBounds(getBounds());
@@ -104,6 +103,59 @@ public class FacilitiesMenuForm extends javax.swing.JFrame {
                 dispose();
             }
         });
+    }
+
+    private JPanel createRecentIssuePanel() {
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.setOpaque(false);
+        panel.setBorder(BorderFactory.createEmptyBorder(0, 24, 24, 24));
+        JLabel heading = new JLabel("Recent Facility Issues");
+        heading.setFont(UiTheme.SEGOU_UI_BOLD);
+        heading.setForeground(UiTheme.TEXT);
+        heading.setBorder(BorderFactory.createEmptyBorder(0, 0, 10, 0));
+        panel.add(heading, BorderLayout.NORTH);
+        DefaultTableModel model = new DefaultTableModel(
+                new Object[]{"Description", "Category", "Priority",
+                    "Reported By", "Reported Date", "Status"}, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+        java.util.List<FacilityIssue> issues = new FacilitiesService()
+                .getIssues(null, null);
+        for (int i = Math.max(0, issues.size() - 5); i < issues.size(); i++) {
+            FacilityIssue issue = issues.get(i);
+            model.addRow(new Object[]{issue.getDescription(), issue.getCategory(),
+                issue.getPriority(), issue.getReportedBy(), issue.getReportedDate(),
+                issue.getStatus()});
+        }
+        JTable table = new JTable(model);
+        UiTheme.styleTable(table);
+        panel.add(new JScrollPane(table), BorderLayout.CENTER);
+        if (model.getRowCount() == 0) {
+            JLabel empty = new JLabel("No facility issues have been reported.");
+            empty.setForeground(UiTheme.MUTED);
+            panel.add(empty, BorderLayout.SOUTH);
+        }
+        return panel;
+    }
+
+    private void showEquipmentRecords() {
+        DefaultTableModel model = new DefaultTableModel(
+                new Object[]{"Equipment"}, 0) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+        for (gui.ComboItem equipment : new DropdownService().getEquipmentOptions()) {
+            model.addRow(new Object[]{equipment.toString()});
+        }
+        JTable table = new JTable(model);
+        UiTheme.styleTable(table);
+        JOptionPane.showMessageDialog(this, new JScrollPane(table),
+                "Equipment Records", JOptionPane.INFORMATION_MESSAGE);
     }
 
     private void showAddEquipmentDialog() {

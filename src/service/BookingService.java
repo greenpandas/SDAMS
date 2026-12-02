@@ -77,6 +77,10 @@ public class BookingService {
                 String[] data = line.split(",", -1);
                 if (data.length >= 4
                         && data[0].trim().equalsIgnoreCase(classId)) {
+                    if (data.length >= 7
+                            && !"Scheduled".equalsIgnoreCase(data[6].trim())) {
+                        return false;
+                    }
                     try {
                         LocalDateTime classTime = LocalDateTime.of(
                                 LocalDate.parse(data[2].trim()),

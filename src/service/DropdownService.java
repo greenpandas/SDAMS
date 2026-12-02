@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
+import model.ClassSchedule;
 
 public final class DropdownService {
 
@@ -25,6 +26,8 @@ public final class DropdownService {
     private static final Path CLASSES_FILE = Paths.get("data", "classes.txt");
     private static final Path BOOKINGS_FILE = Paths.get("data", "bookings.txt");
     private static final Path RATINGS_FILE = Paths.get("data", "ratings.txt");
+    private static final Path INSTRUCTOR_PROFILES_FILE =
+            Paths.get("data", "instructor-profiles.txt");
     private static final DateTimeFormatter DISPLAY_DATE =
             DateTimeFormatter.ofPattern("d MMM uuuu, h:mm a", Locale.ENGLISH);
 
@@ -33,7 +36,8 @@ public final class DropdownService {
         List<ClassRecord> classes = readClasses();
         List<ComboItem> options = new ArrayList<>();
         for (ClassRecord classRecord : classes) {
-            if (classRecord.getDateTime().isAfter(now)) {
+            if (classRecord.getDateTime().isAfter(now)
+                    && "Scheduled".equalsIgnoreCase(classRecord.status)) {
                 options.add(classRecord.toComboItem());
             }
         }
@@ -43,9 +47,117 @@ public final class DropdownService {
     public List<ComboItem> getScheduledClassOptions() {
         List<ComboItem> options = new ArrayList<>();
         for (ClassRecord classRecord : readClasses()) {
+            if (!"Cancelled".equalsIgnoreCase(classRecord.status)) {
+                options.add(classRecord.toComboItem());
+            }
+        }
+        return options;
+    }
+
+    public List<ComboItem> getAttendanceClassOptions() {
+        List<ComboItem> options = new ArrayList<>();
+        for (ClassRecord classRecord : readClasses()) {
             options.add(classRecord.toComboItem());
         }
         return options;
+    }
+
+    public List<ComboItem> getClassOptions() {
+        List<ComboItem> options = new ArrayList<>();
+        for (ClassRecord classRecord : readClasses()) {
+            if ("Scheduled".equalsIgnoreCase(classRecord.status)) {
+                options.add(classRecord.toComboItem());
+            }
+        }
+        return options;
+    }
+
+    public List<ComboItem> getInstructorOptions() {
+        List<ComboItem> options = new ArrayList<>();
+        for (String[] user : readRecords(USERS_FILE, 5)) {
+            if ("Instructor".equalsIgnoreCase(user[4])) {
+                options.add(new ComboItem(user[0], user[0] + " - " + user[3]));
+            }
+        }
+        options.sort(Comparator.comparing(ComboItem::toString,
+                String.CASE_INSENSITIVE_ORDER));
+        return options;
+    }
+
+    public String getClassInstructorId(String classId) {
+        requireValue(classId, "Class ID");
+        ClassRecord classRecord = classesById().get(
+                classId.trim().toUpperCase(Locale.ROOT));
+        if (classRecord == null || classRecord.instructorId.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "This class does not have an instructor assignment.");
+        }
+        return classRecord.instructorId;
+    }
+
+    public String getStudentLabel(String studentId) {
+        requireValue(studentId, "Student ID");
+        for (String[] user : readRecords(USERS_FILE, 5)) {
+            if ("Student".equalsIgnoreCase(user[4])
+                    && user[0].equalsIgnoreCase(studentId.trim())) {
+                return user[3];
+            }
+        }
+        return studentId.trim();
+    }
+
+    public String getStudentName(String studentId) {
+        requireValue(studentId, "Student ID");
+        for (String[] user : readRecords(USERS_FILE, 5)) {
+            if ("Student".equalsIgnoreCase(user[4])
+                    && user[0].equalsIgnoreCase(studentId.trim())) {
+                return user[3];
+            }
+        }
+        return "Unknown student";
+    }
+
+    public String getInstructorLabel(String instructorId) {
+        requireValue(instructorId, "Instructor ID");
+        for (String[] user : readRecords(USERS_FILE, 5)) {
+            if ("Instructor".equalsIgnoreCase(user[4])
+                    && user[0].equalsIgnoreCase(instructorId.trim())) {
+                return user[0] + " - " + user[3];
+            }
+        }
+        return instructorId.trim();
+    }
+
+    public String getInstructorName(String instructorId) {
+        requireValue(instructorId, "Instructor ID");
+        for (String[] user : readRecords(USERS_FILE, 5)) {
+            if ("Instructor".equalsIgnoreCase(user[4])
+                    && user[0].equalsIgnoreCase(instructorId.trim())) {
+                return user[3];
+            }
+        }
+        return "Unknown instructor";
+    }
+
+    public String getInstructorSpecialisation(String instructorId) {
+        requireValue(instructorId, "Instructor ID");
+        if (!Files.exists(INSTRUCTOR_PROFILES_FILE)) {
+            return "Not specified";
+        }
+        for (String[] profile : readRecords(INSTRUCTOR_PROFILES_FILE, 2)) {
+            if (profile[0].equalsIgnoreCase(instructorId.trim())) {
+                return profile[1];
+            }
+        }
+        return "Not specified";
+    }
+
+    public String getClassLabel(String classId) {
+        requireValue(classId, "Class ID");
+        ClassRecord classRecord = classesById().get(
+                classId.trim().toUpperCase(Locale.ROOT));
+        return classRecord == null ? classId.trim()
+                : classRecord.toComboItem().toString();
     }
 
     public String getClassDate(String classId) {
@@ -56,6 +168,52 @@ public final class DropdownService {
             throw new IllegalArgumentException("Class was not found.");
         }
         return classRecord.dateTime.toLocalDate().toString();
+    }
+
+    public ClassSchedule getClassSchedule(String classId) {
+        requireValue(classId, "Class ID");
+        ClassRecord classRecord = classesById().get(
+                classId.trim().toUpperCase(Locale.ROOT));
+        if (classRecord == null) {
+            return null;
+        }
+        return new ClassSchedule(classRecord.id, classRecord.name,
+                classRecord.dateTime.toLocalDate(),
+                classRecord.dateTime.toLocalTime(), classRecord.instructorId,
+                classRecord.durationMinutes, classRecord.status);
+    }
+
+    public String getDiscipline(String className) {
+        if (className == null || className.trim().isEmpty()) {
+            return "";
+        }
+        String value = className.trim();
+        int separator = value.indexOf(" - ");
+        return separator < 0 ? value : value.substring(0, separator).trim();
+    }
+
+    public List<ComboItem> getEquipmentOptions() {
+        Path equipmentFile = Paths.get("data", "equipment.txt");
+        if (!Files.exists(equipmentFile)) {
+            return new ArrayList<>();
+        }
+        List<ComboItem> options = new ArrayList<>();
+        for (String[] equipment : readRecords(equipmentFile, 2)) {
+            options.add(new ComboItem(equipment[0], equipment[1]));
+        }
+        options.sort(Comparator.comparing(ComboItem::toString,
+                String.CASE_INSENSITIVE_ORDER));
+        return options;
+    }
+
+    public String getEquipmentLabel(String equipmentId) {
+        requireValue(equipmentId, "Equipment ID");
+        for (ComboItem option : getEquipmentOptions()) {
+            if (option.getId().equalsIgnoreCase(equipmentId.trim())) {
+                return option.toString();
+            }
+        }
+        return equipmentId.trim();
     }
 
     public List<ComboItem> getActiveBookingOptions(String studentId) {
@@ -82,6 +240,28 @@ public final class DropdownService {
         return options;
     }
 
+    public List<ComboItem> getStudentBookingOptions(String studentId) {
+        requireValue(studentId, "Student ID");
+        Map<String, ClassRecord> classesById = classesById();
+        List<ComboItem> options = new ArrayList<>();
+        for (String[] booking : readRecords(BOOKINGS_FILE, 3)) {
+            if (!booking[0].equalsIgnoreCase(studentId.trim())) {
+                continue;
+            }
+            ClassRecord classRecord = classesById.get(
+                    booking[1].toUpperCase(Locale.ROOT));
+            if (classRecord == null) {
+                throw invalidRecord(BOOKINGS_FILE,
+                        "booking refers to missing class " + booking[1]);
+            }
+            options.add(new ComboItem(classRecord.id,
+                    classRecord.toComboItem() + " - " + booking[2]));
+        }
+        options.sort(Comparator.comparing(ComboItem::toString,
+                String.CASE_INSENSITIVE_ORDER));
+        return options;
+    }
+
     public List<ComboItem> getStudentOptions() {
         Map<String, ComboItem> optionsById = new LinkedHashMap<>();
         for (String[] user : readRecords(USERS_FILE, 5)) {
@@ -89,7 +269,7 @@ public final class DropdownService {
                 continue;
             }
             optionsById.putIfAbsent(user[0].toUpperCase(Locale.ROOT),
-                    new ComboItem(user[0], user[0] + " - " + user[3]));
+                    new ComboItem(user[0], user[3]));
         }
         List<ComboItem> options = new ArrayList<>(optionsById.values());
         options.sort(Comparator.comparing(ComboItem::toString,
@@ -107,10 +287,18 @@ public final class DropdownService {
             }
         }
 
-        Map<String, ComboItem> optionsById = new LinkedHashMap<>();
+        Map<String, String[]> latestBookingByStudent = new LinkedHashMap<>();
         for (String[] booking : readRecords(BOOKINGS_FILE, 3)) {
-            if (!booking[1].equalsIgnoreCase(normalizedClassId)
-                    || !"Booked".equalsIgnoreCase(booking[2])) {
+            if (!booking[1].equalsIgnoreCase(normalizedClassId)) {
+                continue;
+            }
+            String studentKey = booking[0].toUpperCase(Locale.ROOT);
+            latestBookingByStudent.put(studentKey, booking);
+        }
+
+        Map<String, ComboItem> optionsById = new LinkedHashMap<>();
+        for (String[] booking : latestBookingByStudent.values()) {
+            if (!"Booked".equalsIgnoreCase(booking[2])) {
                 continue;
             }
             String studentKey = booking[0].toUpperCase(Locale.ROOT);
@@ -120,7 +308,7 @@ public final class DropdownService {
                         "active booking refers to missing student " + booking[0]);
             }
             optionsById.putIfAbsent(studentKey,
-                    new ComboItem(student[0], student[0] + " - " + student[3]));
+                    new ComboItem(student[0], student[3]));
         }
         List<ComboItem> options = new ArrayList<>(optionsById.values());
         options.sort(Comparator.comparing(ComboItem::toString,
@@ -138,11 +326,15 @@ public final class DropdownService {
         Map<String, String[]> instructors = usersById("Instructor");
         Map<String, ClassRecord> classesById = classesById();
         Map<String, ComboItem> optionsByInstructor = new LinkedHashMap<>();
-        TreeSet<String> alreadyRatedInstructorIds = new TreeSet<>(
+        TreeSet<String> alreadyRatedClassIds = new TreeSet<>(
                 String.CASE_INSENSITIVE_ORDER);
         for (String[] rating : readRecords(RATINGS_FILE, 3)) {
             if (rating[0].equalsIgnoreCase(studentId.trim())) {
-                alreadyRatedInstructorIds.add(rating[1]);
+                if (rating.length >= 5 && !rating[2].isEmpty()) {
+                    alreadyRatedClassIds.add(rating[2]);
+                } else {
+                    alreadyRatedClassIds.add("INSTRUCTOR:" + rating[1]);
+                }
             }
         }
 
@@ -159,7 +351,9 @@ public final class DropdownService {
             }
             String instructorId = classRecord.instructorId;
             if (instructorId == null || instructorId.isEmpty()
-                    || alreadyRatedInstructorIds.contains(instructorId)) {
+                    || alreadyRatedClassIds.contains(classRecord.id)
+                    || alreadyRatedClassIds.contains("INSTRUCTOR:" + instructorId)
+                    || "Cancelled".equalsIgnoreCase(classRecord.status)) {
                 continue;
             }
             String[] instructor = instructors.get(
@@ -169,9 +363,9 @@ public final class DropdownService {
                         "class " + classRecord.id
                                 + " refers to missing instructor " + instructorId);
             }
-            optionsByInstructor.putIfAbsent(instructorId.toUpperCase(Locale.ROOT),
-                    new ComboItem(instructor[0], instructor[0] + " - "
-                            + instructor[3] + " - " + classRecord.name + " - "
+            optionsByInstructor.putIfAbsent(classRecord.id.toUpperCase(Locale.ROOT),
+                    new ComboItem(classRecord.id, instructor[3] + " - "
+                            + classRecord.name + " - "
                             + classRecord.dateTime.format(DISPLAY_DATE)));
         }
         List<ComboItem> options = new ArrayList<>(optionsByInstructor.values());
@@ -214,7 +408,11 @@ public final class DropdownService {
             }
             ClassRecord classRecord = new ClassRecord(row[0], row[1],
                     LocalDateTime.of(date, time),
-                    row.length > 4 ? row[4] : "");
+                    row.length > 4 ? row[4] : "",
+                    row.length > 6 && !row[6].isEmpty()
+                            ? row[6] : "Scheduled",
+                    row.length > 5 && !row[5].trim().isEmpty()
+                            ? parseDuration(row[5], row[0]) : 60);
             classes.putIfAbsent(row[0].toUpperCase(Locale.ROOT), classRecord);
         }
         List<ClassRecord> result = new ArrayList<>(classes.values());
@@ -241,7 +439,9 @@ public final class DropdownService {
             }
             for (int j = 0; j < minimumFields; j++) {
                 fields[j] = fields[j].trim();
-                if (fields[j].isEmpty()) {
+                boolean unresolvedRatingClass = path.equals(RATINGS_FILE)
+                        && j == 2 && fields.length >= 5;
+                if (fields[j].isEmpty() && !unresolvedRatingClass) {
                     throw invalidRecord(path,
                             "line " + (i + 1) + " has an empty required field");
                 }
@@ -266,19 +466,23 @@ public final class DropdownService {
         return new IllegalStateException(path + ": " + message, cause);
     }
 
-    private static final class ClassRecord {
+    private final class ClassRecord {
 
         private final String id;
         private final String name;
         private final LocalDateTime dateTime;
         private final String instructorId;
+        private final String status;
+        private final int durationMinutes;
 
         private ClassRecord(String id, String name, LocalDateTime dateTime,
-                String instructorId) {
+                String instructorId, String status, int durationMinutes) {
             this.id = id;
             this.name = name;
             this.dateTime = dateTime;
             this.instructorId = instructorId;
+            this.status = status;
+            this.durationMinutes = durationMinutes;
         }
 
         private LocalDateTime getDateTime() {
@@ -286,8 +490,21 @@ public final class DropdownService {
         }
 
         private ComboItem toComboItem() {
-            return new ComboItem(id, id + " - " + name + " - "
-                    + dateTime.format(DISPLAY_DATE));
+            String instructorLabel = instructorId == null || instructorId.trim().isEmpty()
+                    ? "" : new DropdownService().getInstructorName(instructorId);
+            return new ComboItem(id, name + " - "
+                    + dateTime.format(DISPLAY_DATE)
+                    + (instructorLabel.isEmpty() ? "" : " - " + instructorLabel));
+        }
+    }
+
+    private int parseDuration(String value, String classId) {
+        try {
+            int duration = Integer.parseInt(value.trim());
+            return duration > 0 ? duration : 60;
+        } catch (NumberFormatException ex) {
+            throw invalidRecord(CLASSES_FILE,
+                    "class " + classId + " has an invalid duration", ex);
         }
     }
 }
