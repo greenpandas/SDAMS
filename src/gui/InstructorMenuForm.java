@@ -124,9 +124,15 @@ public class InstructorMenuForm extends javax.swing.JFrame {
             return;
         }
         if (showForm(form, "Create Schedule")) {
-            boolean saved = instructorService.createSchedule(
-                    fields[0].getText(), fields[1].getText(),
-                    fields[2].getText(), fields[3].getText());
+            boolean saved;
+            try {
+                saved = instructorService.createSchedule(
+                        fields[0].getText(), fields[1].getText(),
+                        fields[2].getText(), fields[3].getText());
+            } catch (IllegalStateException | IllegalArgumentException ex) {
+                showError("Could not save schedule: " + ex.getMessage());
+                return;
+            }
             showSaveResult(saved, "Schedule created.",
                     "Could not save the schedule.");
         }
@@ -143,8 +149,14 @@ public class InstructorMenuForm extends javax.swing.JFrame {
             return;
         }
         if (showForm(form, "Report Issue")) {
-            boolean saved = instructorService.reportIssue(
-                    fields[0].getText(), fields[1].getText());
+            boolean saved;
+            try {
+                saved = instructorService.reportIssue(
+                        fields[0].getText(), fields[1].getText());
+            } catch (IllegalStateException | IllegalArgumentException ex) {
+                showError("Could not save issue: " + ex.getMessage());
+                return;
+            }
             showSaveResult(saved, "Issue reported.",
                     "Could not save the issue.");
         }

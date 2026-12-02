@@ -5,6 +5,7 @@ import java.awt.Dimension;
 import java.awt.GridLayout;
 import java.io.BufferedReader;
 import java.io.FileReader;
+import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -20,6 +21,7 @@ import service.PaymentService;
 import model.User;
 import service.StudentService;
 import service.BookingService;
+import service.DropdownService;
 
 public class StudentMenuForm extends javax.swing.JFrame {
 
@@ -206,27 +208,48 @@ public class StudentMenuForm extends javax.swing.JFrame {
             JOptionPane.showMessageDialog(this, "Student account details unavailable.");
             return;
         }
-        JTextField classId = new JTextField();
-        UiTheme.styleField(classId);
+        DropdownService dropdownService = new DropdownService();
+        List<ComboItem> classes;
+        try {
+            classes = dropdownService.getFutureClassOptions();
+        } catch (IllegalStateException ex) {
+            showDropdownError(ex);
+            return;
+        }
+        JComboBox<ComboItem> classChoice = new JComboBox<>();
+        populateChoices(classChoice, "-- Select a class --", classes);
         JPanel form = new JPanel(new GridLayout(0, 2, 10, 8));
         form.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        form.add(new JLabel("Class ID"));
-        form.add(classId);
-        if (JOptionPane.showConfirmDialog(this, form, "Book a Class",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
-                == JOptionPane.OK_OPTION) {
+        form.add(new JLabel("Available future class"));
+        form.add(classChoice);
+        if (classes.isEmpty()) {
+            form.add(new JLabel("No future classes are available for booking."));
+            form.add(new JLabel(""));
+        }
+        javax.swing.JButton btnSave = new javax.swing.JButton("Book");
+        btnSave.setEnabled(!classes.isEmpty());
+        showChoiceDialog("Book a Class", form, btnSave, (dialog) -> {
+            ComboItem selected = (ComboItem) classChoice.getSelectedItem();
+            if (selected == null || selected.getId() == null
+                    || selected.getId().isEmpty()) {
+                JOptionPane.showMessageDialog(dialog,
+                        "Select a class first.", "Booking",
+                        JOptionPane.WARNING_MESSAGE);
+                return;
+            }
             boolean booked = new BookingService().bookClass(
-                    currentStudent.getUserId(), classId.getText());
+                    currentStudent.getUserId(), selected.getId());
             if (booked) {
                 JOptionPane.showMessageDialog(this, "Class booked successfully.",
                         "Booking", JOptionPane.INFORMATION_MESSAGE);
+                dialog.dispose();
                 refreshDashboard();
             } else {
-                JOptionPane.showMessageDialog(this,
-                        "The class ID is invalid or this class is already booked.",
+                JOptionPane.showMessageDialog(dialog,
+                        "The class is no longer available or is already booked.",
                         "Booking", JOptionPane.ERROR_MESSAGE);
             }
-        }
+        });
     }
 
     private void showCancelBookingDialog() {
@@ -236,48 +259,95 @@ public class StudentMenuForm extends javax.swing.JFrame {
             return;
         }
 
-        JTextField classId = new JTextField();
-        UiTheme.styleField(classId);
+        List<ComboItem> bookings;
+        try {
+            bookings = new DropdownService().getActiveBookingOptions(
+                    currentStudent.getUserId());
+        } catch (IllegalStateException ex) {
+            showDropdownError(ex);
+            return;
+        }
+        JComboBox<ComboItem> classChoice = new JComboBox<>();
+        populateChoices(classChoice, "-- Select an active booking --", bookings);
         JPanel form = new JPanel(new GridLayout(0, 2, 10, 8));
         form.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        form.add(new JLabel("Class ID"));
-        form.add(classId);
-
-        if (JOptionPane.showConfirmDialog(this, form, "Cancel Booking",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
-                != JOptionPane.OK_OPTION) {
-            return;
+        form.add(new JLabel("Your active booking"));
+        form.add(classChoice);
+        if (bookings.isEmpty()) {
+            form.add(new JLabel("You have no active bookings to cancel."));
+            form.add(new JLabel(""));
         }
+        javax.swing.JButton btnCancelBooking =
+                new javax.swing.JButton("Cancel Booking");
+        btnCancelBooking.setEnabled(!bookings.isEmpty());
+        showChoiceDialog("Cancel Booking", form, btnCancelBooking, (dialog) -> {
+            ComboItem selected = (ComboItem) classChoice.getSelectedItem();
+            if (selected == null || selected.getId() == null
+                    || selected.getId().isEmpty()) {
+                JOptionPane.showMessageDialog(dialog,
+                        "Select an active booking first.", "Cancellation",
+                        JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            int confirmation = JOptionPane.showConfirmDialog(dialog,
+                    "Cancel " + selected + "?",
+                    "Confirm Cancellation", JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE);
+            if (confirmation != JOptionPane.YES_OPTION) {
+                return;
+            }
+            boolean cancelled = new BookingService().cancelBooking(
+                    currentStudent.getUserId(), selected.getId());
+            if (cancelled) {
+                JOptionPane.showMessageDialog(dialog,
+                        "Booking cancelled successfully.", "Cancellation",
+                        JOptionPane.INFORMATION_MESSAGE);
+                dialog.dispose();
+                refreshDashboard();
+            } else {
+                JOptionPane.showMessageDialog(dialog,
+                        "The booking could not be cancelled. Refresh and try again.",
+                        "Cancellation", JOptionPane.ERROR_MESSAGE);
+            }
+        });
+    }
 
-        String enteredClassId = classId.getText().trim();
-        if (enteredClassId.isEmpty()) {
-            JOptionPane.showMessageDialog(this,
-                    "Enter a class ID.", "Cancellation",
-                    JOptionPane.ERROR_MESSAGE);
-            return;
+    private void populateChoices(JComboBox<ComboItem> combo,
+            String placeholder, List<ComboItem> options) {
+        combo.removeAllItems();
+        combo.addItem(new ComboItem("", placeholder));
+        for (ComboItem option : options) {
+            combo.addItem(option);
         }
+        combo.setSelectedIndex(0);
+        combo.setEnabled(!options.isEmpty());
+        combo.revalidate();
+        combo.repaint();
+    }
 
-        int confirmation = JOptionPane.showConfirmDialog(this,
-                "Cancel booking for " + enteredClassId + "?",
-                "Confirm Cancellation",
-                JOptionPane.YES_NO_OPTION,
-                JOptionPane.WARNING_MESSAGE);
-        if (confirmation != JOptionPane.YES_OPTION) {
-            return;
-        }
+    private void showChoiceDialog(String title, JPanel form,
+            javax.swing.JButton saveButton,
+            java.util.function.Consumer<javax.swing.JDialog> saveAction) {
+        javax.swing.JDialog dialog = new javax.swing.JDialog(this, title, true);
+        dialog.setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
+        javax.swing.JButton closeButton = new javax.swing.JButton("Close");
+        JPanel buttons = new JPanel();
+        buttons.add(saveButton);
+        buttons.add(closeButton);
+        saveButton.addActionListener(event -> saveAction.accept(dialog));
+        closeButton.addActionListener(event -> dialog.dispose());
+        dialog.setLayout(new BorderLayout());
+        dialog.add(form, BorderLayout.CENTER);
+        dialog.add(buttons, BorderLayout.SOUTH);
+        dialog.pack();
+        dialog.setLocationRelativeTo(this);
+        dialog.setVisible(true);
+    }
 
-        boolean cancelled = new BookingService().cancelBooking(
-                currentStudent.getUserId(), enteredClassId);
-        if (cancelled) {
-            JOptionPane.showMessageDialog(this,
-                    "Booking cancelled successfully.", "Cancellation",
-                    JOptionPane.INFORMATION_MESSAGE);
-            refreshDashboard();
-        } else {
-            JOptionPane.showMessageDialog(this,
-                    "Cancellation failed. The booking was not found or is already cancelled.",
-                    "Cancellation", JOptionPane.ERROR_MESSAGE);
-        }
+    private void showDropdownError(IllegalStateException ex) {
+        JOptionPane.showMessageDialog(this,
+                "Could not load selection data: " + ex.getMessage(),
+                "Data Read Error", JOptionPane.ERROR_MESSAGE);
     }
 
     private void refreshDashboard() {
@@ -325,31 +395,55 @@ public class StudentMenuForm extends javax.swing.JFrame {
             return;
         }
 
-        JTextField instructorId = new JTextField();
+        List<ComboItem> instructors;
+        try {
+            instructors = new DropdownService().getEligibleRatingOptions(
+                    currentStudent.getUserId());
+        } catch (IllegalStateException | IllegalArgumentException ex) {
+            JOptionPane.showMessageDialog(this,
+                    "Could not load eligible instructor/class ratings: "
+                            + ex.getMessage(),
+                    "Data Read Error", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        JComboBox<ComboItem> instructorChoice = new JComboBox<>();
+        populateChoices(instructorChoice, "-- Select an instructor/class --",
+                instructors);
         JComboBox<Integer> rating = new JComboBox<>(new Integer[]{1, 2, 3, 4, 5});
         JPanel form = new JPanel(new GridLayout(0, 2, 10, 8));
         form.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        UiTheme.styleField(instructorId);
-        form.add(new JLabel("Instructor ID"));
-        form.add(instructorId);
+        form.add(new JLabel("Eligible instructor and class"));
+        form.add(instructorChoice);
         form.add(new JLabel("Rating"));
         form.add(rating);
-
-        if (JOptionPane.showConfirmDialog(this, form, "Submit Rating",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
-                == JOptionPane.OK_OPTION) {
+        if (instructors.isEmpty()) {
+            form.add(new JLabel("No eligible instructor/class ratings are available."));
+            form.add(new JLabel("Current class records do not link classes to instructors."));
+        }
+        javax.swing.JButton btnSubmit = new javax.swing.JButton("Submit Rating");
+        btnSubmit.setEnabled(!instructors.isEmpty());
+        showChoiceDialog("Submit Rating", form, btnSubmit, (dialog) -> {
+            ComboItem selected = (ComboItem) instructorChoice.getSelectedItem();
+            if (selected == null || selected.getId() == null
+                    || selected.getId().isEmpty()) {
+                JOptionPane.showMessageDialog(dialog,
+                        "Select an eligible instructor/class first.",
+                        "Submit Rating", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
             boolean saved = new StudentService().submitRating(
-                    currentStudent.getUserId(), instructorId.getText(),
+                    currentStudent.getUserId(), selected.getId(),
                     String.valueOf(rating.getSelectedItem()));
             if (saved) {
-                JOptionPane.showMessageDialog(this, "Rating submitted successfully.",
+                JOptionPane.showMessageDialog(dialog, "Rating submitted successfully.",
                         "Submit Rating", JOptionPane.INFORMATION_MESSAGE);
+                dialog.dispose();
             } else {
-                JOptionPane.showMessageDialog(this,
-                        "Enter a valid instructor ID and rating.",
+                JOptionPane.showMessageDialog(dialog,
+                        "The selected rating could not be saved.",
                         "Submit Rating", JOptionPane.ERROR_MESSAGE);
             }
-        }
+        });
     }
 
     public static void main(String args[]) {

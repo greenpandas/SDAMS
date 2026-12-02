@@ -35,6 +35,11 @@ public class StudentManagementForm extends javax.swing.JFrame {
     private TableRowSorter<DefaultTableModel> sorter;
     private JTextField txtSearch;
     private JLabel lblSearchResults;
+    private JButton btnAdd;
+    private JButton btnUpdate;
+    private JButton btnDelete;
+    private FormMode formMode = FormMode.ADD;
+    private String proposedStudentId = "";
 
     public StudentManagementForm() {
         UiTheme.applyDefaults();
@@ -113,10 +118,10 @@ public class StudentManagementForm extends javax.swing.JFrame {
 
         JPanel actions = new JPanel(new java.awt.GridLayout(2, 2, 8, 8));
         actions.setOpaque(false);
-        JButton btnAdd = UiTheme.createButton("Add", UiTheme.SUCCESS);
+        btnAdd = UiTheme.createButton("Add", UiTheme.SUCCESS);
         JButton btnSearch = UiTheme.createButton("Search", UiTheme.PRIMARY);
-        JButton btnUpdate = UiTheme.createButton("Update", UiTheme.PRIMARY);
-        JButton btnDelete = UiTheme.createButton("Delete", UiTheme.DANGER);
+        btnUpdate = UiTheme.createButton("Update", UiTheme.PRIMARY);
+        btnDelete = UiTheme.createButton("Delete", UiTheme.DANGER);
         JButton btnClear = UiTheme.createButton("Clear", new java.awt.Color(100, 116, 139));
         JButton btnViewAll = UiTheme.createButton("View All", UiTheme.PRIMARY);
         JButton btnBack = UiTheme.createButton("Back", new java.awt.Color(71, 85, 105));
@@ -152,6 +157,8 @@ public class StudentManagementForm extends javax.swing.JFrame {
                             && studentTable.getSelectedRow() >= 0) {
                         int row = studentTable.convertRowIndexToModel(
                                 studentTable.getSelectedRow());
+                        formMode = FormMode.EDIT;
+                        updateModeActions();
                         txtStudentId.setText(String.valueOf(tableModel.getValueAt(row, 0)));
                         txtName.setText(String.valueOf(tableModel.getValueAt(row, 1)));
                         txtUsername.setText(String.valueOf(tableModel.getValueAt(row, 2)));
@@ -170,7 +177,7 @@ public class StudentManagementForm extends javax.swing.JFrame {
                         filterStudents();
                     }
                 });
-        refreshGeneratedId();
+        beginAddCycle(false);
     }
 
     private void addField(JPanel panel, GridBagConstraints c, int row,
@@ -191,16 +198,24 @@ public class StudentManagementForm extends javax.swing.JFrame {
         if (!validateRequiredFields(true)) {
             return;
         }
-        boolean added = new StudentService().addStudent(
-                txtStudentId.getText().trim(),
-                txtName.getText().trim(),
-                txtUsername.getText().trim(),
-                new String(txtPassword.getPassword()));
+        boolean added;
+        try {
+            added = new StudentService().addStudent(
+                    txtStudentId.getText().trim(),
+                    txtName.getText().trim(),
+                    txtUsername.getText().trim(),
+                    new String(txtPassword.getPassword()));
+        } catch (IllegalStateException | IllegalArgumentException ex) {
+            JOptionPane.showMessageDialog(this,
+                    "Student could not be added: " + ex.getMessage(),
+                    "Student Not Added", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
         if (added) {
             JOptionPane.showMessageDialog(this,
                     "Student added successfully.");
             loadStudents();
-            clearFields();
+            beginAddCycle(true);
         } else {
             JOptionPane.showMessageDialog(this,
                     "Student could not be added.",
@@ -213,11 +228,16 @@ public class StudentManagementForm extends javax.swing.JFrame {
     }
 
     private void updateStudent() {
+        if (formMode != FormMode.EDIT) {
+            showStudentSelectionRequired();
+            return;
+        }
         if (!validateRequiredFields(false)) {
             return;
         }
+        String studentId = txtStudentId.getText().trim();
         boolean updated = new StudentService().updateStudent(
-                txtStudentId.getText().trim(),
+                studentId,
                 txtName.getText().trim(),
                 txtUsername.getText().trim(),
                 new String(txtPassword.getPassword()));
@@ -225,6 +245,7 @@ public class StudentManagementForm extends javax.swing.JFrame {
             JOptionPane.showMessageDialog(this,
                     "Student updated successfully.");
             loadStudents();
+            selectTableRow(studentId);
         } else {
             JOptionPane.showMessageDialog(this,
                     "Student not found.", "Error",
@@ -234,10 +255,8 @@ public class StudentManagementForm extends javax.swing.JFrame {
 
     private void deleteStudent() {
         String id = txtStudentId.getText().trim();
-        if (id.isEmpty()) {
-            JOptionPane.showMessageDialog(this,
-                    "Select or enter a student ID.",
-                    "Validation", JOptionPane.WARNING_MESSAGE);
+        if (formMode != FormMode.EDIT || id.isEmpty()) {
+            showStudentSelectionRequired();
             return;
         }
         int result = JOptionPane.showConfirmDialog(this,
@@ -250,7 +269,7 @@ public class StudentManagementForm extends javax.swing.JFrame {
                 JOptionPane.showMessageDialog(this,
                         "Student deleted successfully.");
                 loadStudents();
-                clearFields();
+                beginAddCycle(true);
             } else {
                 JOptionPane.showMessageDialog(this,
                         "Student not found.", "Error",
@@ -288,13 +307,16 @@ public class StudentManagementForm extends javax.swing.JFrame {
     }
 
     private void clearFields() {
-        txtStudentId.setText("");
-        txtName.setText("");
-        txtUsername.setText("");
-        txtPassword.setText("");
+        boolean wasEditing = formMode == FormMode.EDIT;
+        formMode = FormMode.ADD;
+        updateModeActions();
         txtSearch.setText("");
         studentTable.clearSelection();
-        refreshGeneratedId();
+        clearEditableFields();
+        if (wasEditing) {
+            generateProposedId();
+        }
+        txtStudentId.setText(proposedStudentId);
         txtName.requestFocus();
     }
 
@@ -302,7 +324,8 @@ public class StudentManagementForm extends javax.swing.JFrame {
         tableModel.setRowCount(0);
         ArrayList<User> users = new FileManager().readUsers();
         for (User user : users) {
-            if ("Student".equals(user.getRole())) {
+            if (user.getRole() != null
+                    && "Student".equalsIgnoreCase(user.getRole().trim())) {
                 tableModel.addRow(new Object[]{
                     user.getUserId(), user.getName(), user.getUsername()
                 });
@@ -316,6 +339,10 @@ public class StudentManagementForm extends javax.swing.JFrame {
         if (query.isEmpty()) {
             sorter.setRowFilter(null);
             studentTable.clearSelection();
+            formMode = FormMode.ADD;
+            updateModeActions();
+            clearEditableFields();
+            txtStudentId.setText(proposedStudentId);
             lblSearchResults.setText(tableModel.getRowCount()
                     + " student" + (tableModel.getRowCount() == 1 ? "" : "s"));
             return;
@@ -325,29 +352,61 @@ public class StudentManagementForm extends javax.swing.JFrame {
                 "(?i)" + java.util.regex.Pattern.quote(query)));
         int matches = studentTable.getRowCount();
         lblSearchResults.setText(matches == 0
-                ? "No matching records found"
+                ? "No matching student found."
                 : matches + " match" + (matches == 1 ? "" : "es"));
         if (matches > 0) {
             studentTable.setRowSelectionInterval(0, 0);
             studentTable.scrollRectToVisible(studentTable.getCellRect(0, 0, true));
         } else {
             studentTable.clearSelection();
-            txtStudentId.setText("");
-            txtName.setText("");
-            txtUsername.setText("");
-            txtPassword.setText("");
+            formMode = FormMode.ADD;
+            updateModeActions();
+            clearEditableFields();
+            txtStudentId.setText(proposedStudentId);
         }
     }
 
-    private void refreshGeneratedId() {
+    private void beginAddCycle(boolean generateId) {
+        formMode = FormMode.ADD;
+        updateModeActions();
+        txtSearch.setText("");
+        studentTable.clearSelection();
+        clearEditableFields();
+        if (generateId || proposedStudentId.isEmpty()) {
+            generateProposedId();
+        }
+        txtStudentId.setText(proposedStudentId);
+    }
+
+    private void generateProposedId() {
         try {
-            txtStudentId.setText(IdGenerator.nextId("S"));
+            proposedStudentId = IdGenerator.nextId("S");
         } catch (IllegalStateException ex) {
+            proposedStudentId = "";
             txtStudentId.setText("");
             JOptionPane.showMessageDialog(this,
-                    "A student ID could not be generated. Check that the data folder is writable.",
+                    "A student ID could not be generated: " + ex.getMessage(),
                     "ID Generation Failed", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    private void clearEditableFields() {
+        txtName.setText("");
+        txtUsername.setText("");
+        txtPassword.setText("");
+    }
+
+    private void updateModeActions() {
+        if (btnAdd != null) {
+            btnAdd.setEnabled(formMode == FormMode.ADD);
+            btnUpdate.setEnabled(formMode == FormMode.EDIT);
+            btnDelete.setEnabled(formMode == FormMode.EDIT);
+        }
+    }
+
+    private void showStudentSelectionRequired() {
+        JOptionPane.showMessageDialog(this, "Select a student record first.",
+                "Selection Required", JOptionPane.WARNING_MESSAGE);
     }
 
     private void backToAdministrator() {

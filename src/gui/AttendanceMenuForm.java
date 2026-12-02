@@ -64,7 +64,7 @@ public class AttendanceMenuForm extends javax.swing.JFrame {
         btnRecords.addActionListener(evt
                 -> new FileTableForm("Attendance Records",
                         "data/attendance.txt",
-                        new String[]{"Student ID", "Date", "Status"})
+                        new String[]{"Student ID", "Class ID", "Date", "Status"})
                         .setVisible(true));
         btnLogout.addActionListener(evt -> {
             if (JOptionPane.showConfirmDialog(this,

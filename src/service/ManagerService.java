@@ -35,6 +35,7 @@ public class ManagerService {
             name.trim() + "," +
             "Administrator";
 
+    IdGenerator.commitId("ADM", adminId.trim());
     return new FileManager().saveUser(record);
     
 }
@@ -62,8 +63,7 @@ public class ManagerService {
             return false;
         }
 
-        if(user.getRole()
-                .equals("Administrator")
+        if("Administrator".equalsIgnoreCase(user.getRole())
 
                 &&
 
@@ -92,8 +92,7 @@ public class ManagerService {
 
     boolean removed = users.removeIf(user ->
 
-            user.getRole()
-                    .equals("Administrator")
+            "Administrator".equalsIgnoreCase(user.getRole())
 
             &&
 

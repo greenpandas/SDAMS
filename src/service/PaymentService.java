@@ -38,7 +38,7 @@ public class PaymentService {
             return false;
         }
         boolean studentExists = new FileManager().readUsers().stream()
-                .anyMatch(user -> "Student".equals(user.getRole())
+                .anyMatch(user -> "Student".equalsIgnoreCase(user.getRole())
                         && user.getUserId().equalsIgnoreCase(studentId.trim()));
         if (!studentExists) {
             return false;

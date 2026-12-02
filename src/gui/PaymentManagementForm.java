@@ -22,11 +22,17 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.JComboBox;
 import javax.swing.RowFilter;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableRowSorter;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import filehandling.FileManager;
 import model.User;
+import java.util.List;
+import service.DropdownService;
+import gui.ComboItem;
 
 public class PaymentManagementForm extends JFrame {
 
@@ -34,11 +40,13 @@ public class PaymentManagementForm extends JFrame {
     private final DefaultTableModel tableModel;
     private final JTable paymentTable;
     private final TableRowSorter<DefaultTableModel> sorter;
-    private final JTextField txtStudentId = new JTextField();
+    private final JComboBox<ComboItem> cmbStudent = new JComboBox<>();
     private final JTextField txtAmount = new JTextField();
     private final JTextField txtPaymentDate = new JTextField();
     private final JTextField txtSearch = new JTextField();
     private final JLabel lblSearchResults = new JLabel();
+    private final JLabel lblStudentOptions = new JLabel();
+    private JButton btnAddPayment;
 
     public PaymentManagementForm() {
         UiTheme.applyDefaults();
@@ -61,7 +69,14 @@ public class PaymentManagementForm extends JFrame {
         setMinimumSize(new Dimension(1000, 620));
         setLocationRelativeTo(null);
         setResizable(true);
+        loadStudentOptions();
         loadPayments();
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowActivated(WindowEvent event) {
+                loadStudentOptions();
+            }
+        });
     }
 
     private void initComponents() {
@@ -102,32 +117,34 @@ public class PaymentManagementForm extends JFrame {
         c.fill = GridBagConstraints.HORIZONTAL;
         c.insets = new Insets(6, 6, 6, 6);
 
-        UiTheme.styleField(txtStudentId);
+        lblStudentOptions.setForeground(UiTheme.MUTED);
         UiTheme.styleField(txtAmount);
         UiTheme.styleField(txtPaymentDate);
         txtPaymentDate.setToolTipText("Use yyyy-MM-dd, for example 2026-11-19");
 
-        addField(form, c, 0, "Student ID *", txtStudentId);
-        addField(form, c, 2, "Amount *", txtAmount);
-        addField(form, c, 4, "Payment Date *", txtPaymentDate);
+        addField(form, c, 0, "Student account *", cmbStudent);
+        c.gridy = 2;
+        form.add(lblStudentOptions, c);
+        addField(form, c, 3, "Amount *", txtAmount);
+        addField(form, c, 5, "Payment Date *", txtPaymentDate);
 
         JPanel actions = new JPanel(new GridLayout(3, 2, 8, 8));
         actions.setOpaque(false);
-        JButton btnAdd = UiTheme.createButton("Add Payment", UiTheme.SUCCESS);
+        btnAddPayment = UiTheme.createButton("Add Payment", UiTheme.SUCCESS);
         JButton btnSearch = UiTheme.createButton("Search Payment", UiTheme.PRIMARY);
         JButton btnDelete = UiTheme.createButton("Delete Payment", UiTheme.DANGER);
         JButton btnClear = UiTheme.createButton("Clear", new java.awt.Color(71, 85, 105));
         JButton btnViewAll = UiTheme.createButton("View All", UiTheme.PRIMARY);
         JButton btnBack = UiTheme.createButton("Back", new java.awt.Color(71, 85, 105));
 
-        actions.add(btnAdd);
+        actions.add(btnAddPayment);
         actions.add(btnSearch);
         actions.add(btnDelete);
         actions.add(btnClear);
         actions.add(btnViewAll);
         actions.add(btnBack);
 
-        c.gridy = 6;
+        c.gridy = 7;
         c.insets = new Insets(14, 6, 6, 6);
         form.add(actions, c);
         body.add(form, BorderLayout.CENTER);
@@ -135,11 +152,14 @@ public class PaymentManagementForm extends JFrame {
         root.add(body, BorderLayout.CENTER);
         setContentPane(root);
 
-        btnAdd.addActionListener(evt -> addPayment());
+        btnAddPayment.addActionListener(evt -> addPayment());
         btnSearch.addActionListener(evt -> searchPayments());
         btnDelete.addActionListener(evt -> deletePayment());
         btnClear.addActionListener(evt -> clearForm());
-        btnViewAll.addActionListener(evt -> loadPayments());
+        btnViewAll.addActionListener(evt -> {
+            loadStudentOptions();
+            loadPayments();
+        });
         btnBack.addActionListener(evt -> dispose());
         txtSearch.getDocument().addDocumentListener(
                 new javax.swing.event.DocumentListener() {
@@ -159,7 +179,7 @@ public class PaymentManagementForm extends JFrame {
                     && paymentTable.getSelectedRow() >= 0) {
                 int row = paymentTable.convertRowIndexToModel(
                         paymentTable.getSelectedRow());
-                txtStudentId.setText(String.valueOf(tableModel.getValueAt(row, 0)));
+                selectStudent(String.valueOf(tableModel.getValueAt(row, 0)));
                 txtAmount.setText(String.valueOf(tableModel.getValueAt(row, 2)));
                 txtPaymentDate.setText(String.valueOf(tableModel.getValueAt(row, 3)));
             }
@@ -167,7 +187,7 @@ public class PaymentManagementForm extends JFrame {
     }
 
     private void addField(JPanel panel, GridBagConstraints c, int gridY,
-                          String labelText, JTextField field) {
+                          String labelText, java.awt.Component field) {
         c.gridy = gridY;
         c.insets = new Insets(6, 6, 2, 6);
         panel.add(UiTheme.createFieldLabel(labelText), c);
@@ -177,7 +197,9 @@ public class PaymentManagementForm extends JFrame {
     }
 
     private void addPayment() {
-        String studentId = txtStudentId.getText().trim();
+        ComboItem student = (ComboItem) cmbStudent.getSelectedItem();
+        String studentId = student == null || student.getId() == null
+                ? "" : student.getId().trim();
         String amount = txtAmount.getText().trim();
         String date = txtPaymentDate.getText().trim();
 
@@ -207,8 +229,8 @@ public class PaymentManagementForm extends JFrame {
                     "Payment added successfully.",
                     "Payment Added",
                     JOptionPane.INFORMATION_MESSAGE);
-            clearForm();
             loadPayments();
+            clearForm();
         } else {
             showError("The payment could not be added.");
         }
@@ -229,6 +251,9 @@ public class PaymentManagementForm extends JFrame {
                     paymentTable.getCellRect(0, 0, true));
         } else {
             paymentTable.clearSelection();
+            if (!query.isEmpty()) {
+                resetPaymentFields();
+            }
         }
         setTitle("SDAMS - Payment Management (" + matches + " found)");
     }
@@ -278,6 +303,52 @@ public class PaymentManagementForm extends JFrame {
         searchPayments();
     }
 
+    private void loadStudentOptions() {
+        ComboItem previousSelection = (ComboItem) cmbStudent.getSelectedItem();
+        String previousStudentId = previousSelection == null
+                ? null : previousSelection.getId();
+        List<ComboItem> students;
+        try {
+            students = new DropdownService().getStudentOptions();
+        } catch (IllegalStateException ex) {
+            cmbStudent.removeAllItems();
+            cmbStudent.addItem(new ComboItem("", "-- Student data unavailable --"));
+            cmbStudent.setEnabled(false);
+            btnAddPayment.setEnabled(false);
+            lblStudentOptions.setText("Could not load students: " + ex.getMessage());
+            return;
+        }
+        cmbStudent.removeAllItems();
+        cmbStudent.addItem(new ComboItem("", "-- Select a student --"));
+        for (ComboItem student : students) {
+            cmbStudent.addItem(student);
+        }
+        cmbStudent.setSelectedIndex(0);
+        if (previousStudentId != null && !previousStudentId.isEmpty()) {
+            selectStudent(previousStudentId);
+        }
+        cmbStudent.setEnabled(!students.isEmpty());
+        btnAddPayment.setEnabled(!students.isEmpty());
+        lblStudentOptions.setText(students.isEmpty()
+                ? "No active Student accounts are available."
+                : students.size() + " student account"
+                        + (students.size() == 1 ? "" : "s") + " available");
+        cmbStudent.revalidate();
+        cmbStudent.repaint();
+    }
+
+    private void selectStudent(String studentId) {
+        for (int i = 0; i < cmbStudent.getItemCount(); i++) {
+            ComboItem item = cmbStudent.getItemAt(i);
+            if (item.getId() != null
+                    && item.getId().equalsIgnoreCase(studentId)) {
+                cmbStudent.setSelectedIndex(i);
+                return;
+            }
+        }
+        cmbStudent.setSelectedIndex(0);
+    }
+
     private String findStudentName(String studentId) {
         for (User user : new FileManager().readUsers()) {
             if ("Student".equals(user.getRole())
@@ -289,11 +360,18 @@ public class PaymentManagementForm extends JFrame {
     }
 
     private void clearForm() {
-        txtStudentId.setText("");
+        txtSearch.setText("");
+        paymentTable.clearSelection();
+        resetPaymentFields();
+    }
+
+    private void resetPaymentFields() {
+        if (cmbStudent.getItemCount() > 0) {
+            cmbStudent.setSelectedIndex(0);
+        }
         txtAmount.setText("");
         txtPaymentDate.setText("");
-        paymentTable.clearSelection();
-        txtStudentId.requestFocusInWindow();
+        cmbStudent.requestFocusInWindow();
     }
 
     private void showError(String message) {

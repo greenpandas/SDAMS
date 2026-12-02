@@ -264,6 +264,18 @@ public final class UiTheme {
             while ((line = reader.readLine()) != null && added < 8) {
                 String[] data = line.split(",", -1);
                 Object[] row = new Object[columns.length];
+                if (columns.length == 4
+                        && relativePath.replace('\\', '/')
+                                .endsWith("/attendance.txt")
+                        && data.length == 3) {
+                    row[0] = data[0].trim();
+                    row[1] = "";
+                    row[2] = data[1].trim();
+                    row[3] = data[2].trim();
+                    rows.add(0, row);
+                    added++;
+                    continue;
+                }
                 for (int i = 0; i < columns.length; i++) {
                     row[i] = i < data.length ? data[i].trim() : "";
                 }
