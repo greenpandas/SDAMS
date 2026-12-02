@@ -5,7 +5,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class DropdownAndIdGeneratorTest {
 
@@ -14,6 +18,32 @@ public final class DropdownAndIdGeneratorTest {
 
     public static void main(String[] args) throws Exception {
         Path data = Path.of("data");
+        List<String> files = Arrays.asList("users.txt", "classes.txt",
+                "bookings.txt", "ratings.txt", "attendance.txt",
+                "equipment.txt", "issues.txt", "id-sequences.txt");
+        Map<String, byte[]> backups = new LinkedHashMap<>();
+        List<String> missing = new ArrayList<>();
+        for (String file : files) {
+            Path path = data.resolve(file);
+            if (Files.exists(path)) {
+                backups.put(file, Files.readAllBytes(path));
+            } else {
+                missing.add(file);
+            }
+        }
+        try {
+            runTests(data);
+        } finally {
+            for (Map.Entry<String, byte[]> backup : backups.entrySet()) {
+                Files.write(data.resolve(backup.getKey()), backup.getValue());
+            }
+            for (String file : missing) {
+                Files.deleteIfExists(data.resolve(file));
+            }
+        }
+    }
+
+    private static void runTests(Path data) throws Exception {
         Files.createDirectories(data);
         LocalDate today = LocalDate.now();
         String tomorrow = today.plusDays(1).toString();
@@ -78,16 +108,18 @@ public final class DropdownAndIdGeneratorTest {
         assertIds(classStudents, "S001", "S002");
 
         List<ComboItem> ratingOptions = dropdowns.getEligibleRatingOptions("S001");
-        assertIds(ratingOptions, "INS002");
+        assertIds(ratingOptions, "C002");
         assertTrue(ratingOptions.get(0).toString().contains("Intermediate Judo"),
                 "rating labels must identify the eligible class");
 
         BookingService bookingService = new BookingService();
         assertTrue(bookingService.cancelBooking("S001", "C001"),
                 "active booking should cancel successfully");
+        assertIds(dropdowns.getBookedStudentOptions("C001"), "S002");
         assertIds(dropdowns.getActiveBookingOptions("S001"), "C002", "C003");
         assertTrue(bookingService.bookClass("S001", "C001"),
                 "a cancelled class can be booked again");
+        assertIds(dropdowns.getBookedStudentOptions("C001"), "S001", "S002");
         assertIds(dropdowns.getActiveBookingOptions("S001"),
                 "C001", "C002", "C003");
 
@@ -98,8 +130,9 @@ public final class DropdownAndIdGeneratorTest {
                 "a booked student can be recorded for the selected class");
         assertFalse(attendance.recordAttendance("S002", "C001", tomorrow, "Absent"),
                 "duplicate class-session attendance must be rejected");
-        assertTrue(Files.readAllLines(data.resolve("attendance.txt"))
-                        .contains("S002,C001," + tomorrow + ",Present"),
+        assertTrue(Files.readAllLines(data.resolve("attendance.txt")).stream()
+                        .anyMatch(line -> line.startsWith(
+                                "S002,C001," + tomorrow + ",Present,")),
                 "new attendance rows must retain the class ID");
 
         StudentService studentService = new StudentService();

@@ -12,6 +12,24 @@ public class StudentService {
 
     public boolean submitRating(String studentId, String instructorId,
             String rating) {
+        String eligibleClassId = "";
+        try {
+            for (gui.ComboItem option : new DropdownService()
+                    .getEligibleRatingOptions(studentId)) {
+                if (new DropdownService().getClassInstructorId(option.getId())
+                        .equalsIgnoreCase(instructorId == null ? "" : instructorId.trim())) {
+                    eligibleClassId = option.getId();
+                    break;
+                }
+            }
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            return false;
+        }
+        return submitRating(studentId, instructorId, eligibleClassId, rating);
+    }
+
+    public boolean submitRating(String studentId, String instructorId,
+            String classId, String rating) {
         if (studentId == null || studentId.trim().isEmpty()
                 || instructorId == null || instructorId.trim().isEmpty()
                 || rating == null || rating.trim().isEmpty()) {
@@ -40,6 +58,43 @@ public class StudentService {
             return false;
         }
 
+        String normalizedClassId = classId == null ? "" : classId.trim();
+        if (normalizedClassId.isEmpty()) {
+            try {
+                for (gui.ComboItem option : new DropdownService()
+                        .getEligibleRatingOptions(studentId)) {
+                    if (new DropdownService().getClassInstructorId(option.getId())
+                            .equalsIgnoreCase(instructorId.trim())) {
+                        normalizedClassId = option.getId();
+                        break;
+                    }
+                }
+            } catch (IllegalArgumentException | IllegalStateException ex) {
+                return false;
+            }
+        }
+        if (!normalizedClassId.isEmpty()) {
+            boolean eligible = false;
+            for (gui.ComboItem option : new DropdownService()
+                    .getEligibleRatingOptions(studentId)) {
+                if (option.getId().equalsIgnoreCase(normalizedClassId)) {
+                    eligible = true;
+                    break;
+                }
+            }
+            if (!eligible) {
+                return false;
+            }
+            try {
+                if (!new DropdownService().getClassInstructorId(normalizedClassId)
+                        .equalsIgnoreCase(instructorId.trim())) {
+                    return false;
+                }
+            } catch (IllegalArgumentException ex) {
+                return false;
+            }
+        }
+
         try (BufferedReader reader = new BufferedReader(
                 new FileReader("data/ratings.txt"))) {
             String line;
@@ -48,7 +103,11 @@ public class StudentService {
                 if (data.length >= 3
                         && data[0].trim().equalsIgnoreCase(studentId.trim())
                         && data[1].trim().equalsIgnoreCase(instructorId.trim())) {
-                    return false;
+                    if (data.length < 5
+                            || data[2].trim().isEmpty()
+                            || data[2].trim().equalsIgnoreCase(normalizedClassId)) {
+                        return false;
+                    }
                 }
             }
         } catch (Exception ex) {
@@ -56,7 +115,8 @@ public class StudentService {
         }
 
         return fileManager.saveRating(studentId.trim() + ","
-                + instructorId.trim() + "," + value);
+                + instructorId.trim() + "," + normalizedClassId + "," + value
+                + "," + java.time.LocalDateTime.now());
     }
 
     public boolean addStudent(String studentId, String name,

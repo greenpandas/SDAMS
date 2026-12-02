@@ -1,13 +1,24 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package model;
 
-/**
- *
- * @author tatsuuko
- */
-public class Attendance {
-    
+import java.time.LocalDate;
+
+public final class Attendance {
+
+    private final String studentId;
+    private final String classId;
+    private final LocalDate date;
+    private final String status;
+
+    public Attendance(String studentId, String classId, LocalDate date,
+            String status) {
+        this.studentId = studentId;
+        this.classId = classId;
+        this.date = date;
+        this.status = status;
+    }
+
+    public String getStudentId() { return studentId; }
+    public String getClassId() { return classId; }
+    public LocalDate getDate() { return date; }
+    public String getStatus() { return status; }
 }
