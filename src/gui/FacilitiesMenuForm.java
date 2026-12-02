@@ -11,6 +11,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 import service.FacilitiesService;
+import service.IdGenerator;
 
 public class FacilitiesMenuForm extends javax.swing.JFrame {
 
@@ -107,9 +108,18 @@ public class FacilitiesMenuForm extends javax.swing.JFrame {
 
     private void showAddEquipmentDialog() {
         JTextField equipmentId = new JTextField();
+        equipmentId.setEditable(false);
         JTextField equipmentName = new JTextField();
         UiTheme.styleField(equipmentId);
         UiTheme.styleField(equipmentName);
+        try {
+            equipmentId.setText(IdGenerator.nextId("E"));
+        } catch (IllegalStateException ex) {
+            JOptionPane.showMessageDialog(this,
+                    "An equipment ID could not be generated. Check that the data folder is writable.",
+                    "ID Generation Failed", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
         JPanel form = new JPanel(new GridLayout(0, 2, 10, 8));
         form.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         form.add(new JLabel("Equipment ID"));

@@ -4,6 +4,7 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.io.BufferedReader;
 import java.io.FileReader;
+import java.io.IOException;
 import javax.swing.BorderFactory;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
@@ -106,10 +107,11 @@ public class FileTableForm extends JFrame {
                 }
                 tableModel.addRow(row);
             }
-        } catch (Exception ignored) {
-            Object[] emptyRow = new Object[columns.length];
-            emptyRow[0] = "No records available";
-            tableModel.addRow(emptyRow);
+        } catch (IOException ex) {
+            tableModel.setRowCount(0);
+            lblCount.setText("Unable to read records: " + ex.getMessage());
+            System.err.println("Could not read " + filePath + ": " + ex.getMessage());
+            return;
         }
         updateCount();
     }
@@ -122,11 +124,22 @@ public class FileTableForm extends JFrame {
             sorter.setRowFilter(RowFilter.regexFilter(
                     "(?i)" + java.util.regex.Pattern.quote(query)));
         }
+        if (!query.isEmpty() && table.getRowCount() > 0) {
+            table.setRowSelectionInterval(0, 0);
+            table.scrollRectToVisible(table.getCellRect(0, 0, true));
+        } else {
+            table.clearSelection();
+        }
         updateCount();
     }
 
     private void updateCount() {
         int count = table.getRowCount();
-        lblCount.setText(count + " record" + (count == 1 ? "" : "s"));
+        if (count == 0) {
+            lblCount.setText(txtSearch.getText().trim().isEmpty()
+                    ? "No records available" : "No matching records found");
+        } else {
+            lblCount.setText(count + " record" + (count == 1 ? "" : "s"));
+        }
     }
 }

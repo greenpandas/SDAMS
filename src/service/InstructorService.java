@@ -34,7 +34,8 @@ public class InstructorService {
                     return false;
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception ex) {
+            return false;
         }
         return fileManager.saveClass(String.join(",",
                 classId.trim(), className.trim(), date.trim(), time.trim()));
@@ -54,7 +55,8 @@ public class InstructorService {
                     return false;
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception ex) {
+            return false;
         }
         return fileManager.saveIssue(String.join(",",
                 issueId.trim(), description.trim()));

@@ -25,11 +25,11 @@ public class FacilitiesService {
                     return false;
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception ex) {
+            return false;
         }
-        new FileManager().saveEquipment(equipmentId.trim()
+        return new FileManager().saveEquipment(equipmentId.trim()
                 + "," + equipmentName.trim());
-        return true;
     }
 
     public void addEquipment() {

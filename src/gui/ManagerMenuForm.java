@@ -86,7 +86,7 @@ public class ManagerMenuForm extends javax.swing.JFrame {
         cards.add(UiTheme.createStatCard("Total Students",
                 String.valueOf(students), "Registered student accounts"));
         cards.add(UiTheme.createStatCard("Total Revenue",
-                "$" + revenue.toPlainString(), "Payment records"));
+                "RM " + revenue.toPlainString(), "Payment records"));
 
         content.add(cards, BorderLayout.NORTH);
         content.add(UiTheme.createRecentTablePanel("Recent Activity",

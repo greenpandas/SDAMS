@@ -15,10 +15,13 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.RowFilter;
 import javax.swing.JPasswordField;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableRowSorter;
 import model.User;
+import service.IdGenerator;
 import service.StudentService;
 
 public class StudentManagementForm extends javax.swing.JFrame {
@@ -29,6 +32,9 @@ public class StudentManagementForm extends javax.swing.JFrame {
     private JPasswordField txtPassword;
     private JTable studentTable;
     private DefaultTableModel tableModel;
+    private TableRowSorter<DefaultTableModel> sorter;
+    private JTextField txtSearch;
+    private JLabel lblSearchResults;
 
     public StudentManagementForm() {
         UiTheme.applyDefaults();
@@ -62,9 +68,25 @@ public class StudentManagementForm extends javax.swing.JFrame {
         };
         studentTable = new JTable(tableModel);
         UiTheme.styleTable(studentTable);
+        sorter = new TableRowSorter<>(tableModel);
+        studentTable.setRowSorter(sorter);
         JScrollPane tableScroll = new JScrollPane(studentTable);
         tableScroll.setBorder(BorderFactory.createLineBorder(UiTheme.BORDER));
         tableScroll.setPreferredSize(new Dimension(590, 0));
+        JPanel searchRow = new JPanel(new BorderLayout(8, 8));
+        searchRow.setOpaque(false);
+        txtSearch = new JTextField();
+        UiTheme.styleField(txtSearch);
+        lblSearchResults = new JLabel();
+        lblSearchResults.setForeground(UiTheme.MUTED);
+        searchRow.add(UiTheme.createFieldLabel("Search students"), BorderLayout.WEST);
+        searchRow.add(txtSearch, BorderLayout.CENTER);
+        searchRow.add(lblSearchResults, BorderLayout.SOUTH);
+        JPanel tablePanel = new JPanel(new BorderLayout(0, 10));
+        tablePanel.setOpaque(false);
+        tablePanel.setPreferredSize(new Dimension(590, 0));
+        tablePanel.add(searchRow, BorderLayout.NORTH);
+        tablePanel.add(tableScroll, BorderLayout.CENTER);
 
         JPanel form = new JPanel(new GridBagLayout());
         form.setBackground(UiTheme.CARD);
@@ -79,6 +101,7 @@ public class StudentManagementForm extends javax.swing.JFrame {
         c.weightx = 1;
 
         txtStudentId = new JTextField();
+        txtStudentId.setEditable(false);
         txtName = new JTextField();
         txtUsername = new JTextField();
         txtPassword = new JPasswordField();
@@ -86,6 +109,7 @@ public class StudentManagementForm extends javax.swing.JFrame {
         addField(form, c, 2, "Name", txtName);
         addField(form, c, 4, "Username", txtUsername);
         addField(form, c, 6, "Password", txtPassword);
+        txtPassword.setToolTipText("Required when adding; leave blank when updating to keep the current password.");
 
         JPanel actions = new JPanel(new java.awt.GridLayout(2, 2, 8, 8));
         actions.setOpaque(false);
@@ -109,13 +133,13 @@ public class StudentManagementForm extends javax.swing.JFrame {
         c.gridy = 9;
         form.add(btnBack, c);
 
-        body.add(tableScroll, BorderLayout.WEST);
+        body.add(tablePanel, BorderLayout.WEST);
         body.add(form, BorderLayout.CENTER);
         root.add(body, BorderLayout.CENTER);
         setContentPane(root);
 
         btnAdd.addActionListener(evt -> addStudent());
-        btnSearch.addActionListener(evt -> searchStudent());
+        btnSearch.addActionListener(evt -> filterStudents());
         btnUpdate.addActionListener(evt -> updateStudent());
         btnDelete.addActionListener(evt -> deleteStudent());
         btnClear.addActionListener(evt -> clearFields());
@@ -126,13 +150,27 @@ public class StudentManagementForm extends javax.swing.JFrame {
                 (ListSelectionEvent event) -> {
                     if (!event.getValueIsAdjusting()
                             && studentTable.getSelectedRow() >= 0) {
-                        int row = studentTable.getSelectedRow();
+                        int row = studentTable.convertRowIndexToModel(
+                                studentTable.getSelectedRow());
                         txtStudentId.setText(String.valueOf(tableModel.getValueAt(row, 0)));
                         txtName.setText(String.valueOf(tableModel.getValueAt(row, 1)));
                         txtUsername.setText(String.valueOf(tableModel.getValueAt(row, 2)));
-                        searchPassword();
+                        txtPassword.setText("");
                     }
                 });
+        txtSearch.getDocument().addDocumentListener(
+                new javax.swing.event.DocumentListener() {
+                    public void insertUpdate(javax.swing.event.DocumentEvent event) {
+                        filterStudents();
+                    }
+                    public void removeUpdate(javax.swing.event.DocumentEvent event) {
+                        filterStudents();
+                    }
+                    public void changedUpdate(javax.swing.event.DocumentEvent event) {
+                        filterStudents();
+                    }
+                });
+        refreshGeneratedId();
     }
 
     private void addField(JPanel panel, GridBagConstraints c, int row,
@@ -150,7 +188,7 @@ public class StudentManagementForm extends javax.swing.JFrame {
     }
 
     private void addStudent() {
-        if (!validateRequiredFields()) {
+        if (!validateRequiredFields(true)) {
             return;
         }
         boolean added = new StudentService().addStudent(
@@ -171,31 +209,11 @@ public class StudentManagementForm extends javax.swing.JFrame {
     }
 
     private void searchStudent() {
-        String id = txtStudentId.getText().trim();
-        if (id.isEmpty()) {
-            JOptionPane.showMessageDialog(this,
-                    "Enter a student ID.", "Validation",
-                    JOptionPane.WARNING_MESSAGE);
-            txtStudentId.requestFocus();
-            return;
-        }
-        for (User user : new FileManager().readUsers()) {
-            if ("Student".equals(user.getRole())
-                    && user.getUserId().equals(id)) {
-                txtName.setText(user.getName());
-                txtUsername.setText(user.getUsername());
-                txtPassword.setText(user.getPassword());
-                selectTableRow(id);
-                return;
-            }
-        }
-        JOptionPane.showMessageDialog(this,
-                "Student not found.", "Search",
-                JOptionPane.INFORMATION_MESSAGE);
+        filterStudents();
     }
 
     private void updateStudent() {
-        if (!validateRequiredFields()) {
+        if (!validateRequiredFields(false)) {
             return;
         }
         boolean updated = new StudentService().updateStudent(
@@ -241,34 +259,29 @@ public class StudentManagementForm extends javax.swing.JFrame {
         }
     }
 
-    private boolean validateRequiredFields() {
+    private boolean validateRequiredFields(boolean passwordRequired) {
         if (txtStudentId.getText().trim().isEmpty()
                 || txtName.getText().trim().isEmpty()
                 || txtUsername.getText().trim().isEmpty()
-                || txtPassword.getPassword().length == 0) {
+                || (passwordRequired && txtPassword.getPassword().length == 0)) {
             JOptionPane.showMessageDialog(this,
-                    "All fields are required.",
+                    passwordRequired ? "All fields are required."
+                            : "Student ID, name and username are required.",
                     "Validation", JOptionPane.WARNING_MESSAGE);
             return false;
         }
         return true;
     }
 
-    private void searchPassword() {
-        String id = txtStudentId.getText().trim();
-        for (User user : new FileManager().readUsers()) {
-            if ("Student".equals(user.getRole())
-                    && user.getUserId().equals(id)) {
-                txtPassword.setText(user.getPassword());
-                return;
-            }
-        }
-    }
-
     private void selectTableRow(String id) {
         for (int row = 0; row < tableModel.getRowCount(); row++) {
             if (id.equals(String.valueOf(tableModel.getValueAt(row, 0)))) {
-                studentTable.setRowSelectionInterval(row, row);
+                int viewRow = studentTable.convertRowIndexToView(row);
+                if (viewRow >= 0) {
+                    studentTable.setRowSelectionInterval(viewRow, viewRow);
+                    studentTable.scrollRectToVisible(
+                            studentTable.getCellRect(viewRow, 0, true));
+                }
                 return;
             }
         }
@@ -279,8 +292,10 @@ public class StudentManagementForm extends javax.swing.JFrame {
         txtName.setText("");
         txtUsername.setText("");
         txtPassword.setText("");
+        txtSearch.setText("");
         studentTable.clearSelection();
-        txtStudentId.requestFocus();
+        refreshGeneratedId();
+        txtName.requestFocus();
     }
 
     private void loadStudents() {
@@ -292,6 +307,46 @@ public class StudentManagementForm extends javax.swing.JFrame {
                     user.getUserId(), user.getName(), user.getUsername()
                 });
             }
+        }
+        filterStudents();
+    }
+
+    private void filterStudents() {
+        String query = txtSearch.getText().trim();
+        if (query.isEmpty()) {
+            sorter.setRowFilter(null);
+            studentTable.clearSelection();
+            lblSearchResults.setText(tableModel.getRowCount()
+                    + " student" + (tableModel.getRowCount() == 1 ? "" : "s"));
+            return;
+        }
+
+        sorter.setRowFilter(RowFilter.regexFilter(
+                "(?i)" + java.util.regex.Pattern.quote(query)));
+        int matches = studentTable.getRowCount();
+        lblSearchResults.setText(matches == 0
+                ? "No matching records found"
+                : matches + " match" + (matches == 1 ? "" : "es"));
+        if (matches > 0) {
+            studentTable.setRowSelectionInterval(0, 0);
+            studentTable.scrollRectToVisible(studentTable.getCellRect(0, 0, true));
+        } else {
+            studentTable.clearSelection();
+            txtStudentId.setText("");
+            txtName.setText("");
+            txtUsername.setText("");
+            txtPassword.setText("");
+        }
+    }
+
+    private void refreshGeneratedId() {
+        try {
+            txtStudentId.setText(IdGenerator.nextId("S"));
+        } catch (IllegalStateException ex) {
+            txtStudentId.setText("");
+            JOptionPane.showMessageDialog(this,
+                    "A student ID could not be generated. Check that the data folder is writable.",
+                    "ID Generation Failed", JOptionPane.ERROR_MESSAGE);
         }
     }
 

@@ -4,8 +4,6 @@ import java.util.Scanner;
 import java.util.ArrayList;
 import java.io.BufferedReader;
 import java.io.FileReader;
-import java.io.FileWriter;
-import java.io.PrintWriter;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -46,9 +44,8 @@ public class PaymentService {
             return false;
         }
 
-        new FileManager().savePayment(
+        return new FileManager().savePayment(
                 studentId.trim() + "," + amount.trim() + "," + date.trim());
-        return true;
     }
 
     public ArrayList<String[]> readPayments() {
@@ -98,36 +95,64 @@ public class PaymentService {
         return new FileManager().writePaymentsCsv(payments, outputPath.trim());
     }
 
-    public boolean deletePayment(String studentId) {
-        if (studentId == null || studentId.trim().isEmpty()) {
+    public boolean deletePayment(String studentId, String amount, String date) {
+        if (studentId == null || amount == null || date == null
+                || studentId.trim().isEmpty() || amount.trim().isEmpty()
+                || date.trim().isEmpty()) {
             return false;
         }
 
-        ArrayList<String[]> payments = readPayments();
-        boolean removed = false;
-        ArrayList<String[]> remaining = new ArrayList<>();
-        for (String[] payment : payments) {
-            if (payment[0].equals(studentId.trim())) {
-                removed = true;
-            } else {
-                remaining.add(payment);
+        java.nio.file.Path source = java.nio.file.Paths.get(PAYMENTS_FILE);
+        java.nio.file.Path temporary = null;
+        try {
+            java.util.List<String> lines = java.nio.file.Files.readAllLines(
+                    source, java.nio.charset.StandardCharsets.UTF_8);
+            boolean removed = false;
+            java.util.List<String> remaining = new ArrayList<>();
+            for (String line : lines) {
+                String[] payment = line.split(",", -1);
+                if (!removed && payment.length >= 3
+                        && payment[0].trim().equals(studentId.trim())
+                        && payment[1].trim().equals(amount.trim())
+                        && payment[2].trim().equals(date.trim())) {
+                    removed = true;
+                } else {
+                    remaining.add(line);
+                }
             }
-        }
 
-        if (!removed) {
-            return false;
-        }
-
-        try (PrintWriter writer = new PrintWriter(
-                new FileWriter(PAYMENTS_FILE, false))) {
-            for (String[] payment : remaining) {
-                writer.println(payment[0] + "," + payment[1] + "," + payment[2]);
+            if (!removed) {
+                return false;
             }
+
+            java.nio.file.Path parent = source.toAbsolutePath().getParent();
+            temporary = java.nio.file.Files.createTempFile(
+                    parent, "payments-", ".tmp");
+            java.nio.file.Files.write(temporary, remaining,
+                    java.nio.charset.StandardCharsets.UTF_8);
+            try {
+                java.nio.file.Files.move(temporary, source,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
+                java.nio.file.Files.move(temporary, source,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
         } catch (Exception ex) {
+            System.err.println("Error deleting payment record.");
+            ex.printStackTrace();
             return false;
+        } finally {
+            if (temporary != null) {
+                try {
+                    java.nio.file.Files.deleteIfExists(temporary);
+                } catch (java.io.IOException ex) {
+                    System.err.println("Could not remove temporary payment file.");
+                    ex.printStackTrace();
+                }
+            }
         }
-
-        return true;
     }
 
     public void addPayment() {
@@ -153,11 +178,11 @@ public class PaymentService {
         FileManager fileManager =
                 new FileManager();
 
-        fileManager.savePayment(record);
-
-        System.out.println(
-                "\nPayment Added Successfully!"
-        );
+        if (fileManager.savePayment(record)) {
+            System.out.println("\nPayment Added Successfully!");
+        } else {
+            System.out.println("\nPayment could not be saved.");
+        }
     }
 
     public void viewPayments() {

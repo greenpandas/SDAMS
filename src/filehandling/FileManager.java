@@ -52,57 +52,38 @@ public class FileManager {
         return users;
         
     }
-    public void saveUser(String record) {
-
-    try {
-
-        
-        System.out.println(record);
-        
-        FileWriter fw =
-                new FileWriter("data/users.txt", true);
-
-        fw.write(record + "\n");
-
-        fw.close();
-
-    } catch (Exception e) {
-
-        System.out.println("Error saving user.");
-        e.printStackTrace();
-    }
-    
-}
-    
-
-
-    public void overwriteUsers(ArrayList<User> users) {
-
-    try {
-
-        PrintWriter writer =
-                new PrintWriter("data/users.txt");
-
-        for (User user : users) {
-
-            String record =
-                    user.getUserId() + "," +
-                    user.getUsername() + "," +
-                    user.getPassword() + "," +
-                    user.getName() + "," +
-                    user.getRole();
-
-            writer.println(record);
+    public boolean saveUser(String record) {
+        try (FileWriter writer = new FileWriter("data/users.txt", true)) {
+            writer.write(record + System.lineSeparator());
+            writer.flush();
+            return true;
+        } catch (Exception ex) {
+            System.err.println("Error saving user.");
+            ex.printStackTrace();
+            return false;
         }
-
-        writer.close();
-
-    } catch (Exception e) {
-
-        System.out.println("Error updating users file.");
-        e.printStackTrace();
     }
-}
+    
+
+
+    public boolean overwriteUsers(ArrayList<User> users) {
+        try (PrintWriter writer = new PrintWriter("data/users.txt")) {
+            for (User user : users) {
+                String record =
+                        user.getUserId() + "," +
+                        user.getUsername() + "," +
+                        user.getPassword() + "," +
+                        user.getName() + "," +
+                        user.getRole();
+                writer.println(record);
+            }
+            return !writer.checkError();
+        } catch (Exception ex) {
+            System.err.println("Error updating users file.");
+            ex.printStackTrace();
+            return false;
+        }
+    }
     public boolean saveClass(String record) {
 
     try {
@@ -124,78 +105,41 @@ public class FileManager {
     
     
 }
-    public void saveAttendance(String record) {
-
-    try {
-
-        FileWriter fw =
-                new FileWriter("data/attendance.txt", true);
-
-        fw.write(record + "\n");
-
-        fw.flush();
-
-        fw.close();
-
-    } catch (Exception e) {
-
-        System.out.println("Error saving attendance.");
-        e.printStackTrace();
+    public boolean saveAttendance(String record) {
+        try (FileWriter writer = new FileWriter("data/attendance.txt", true)) {
+            writer.write(record + System.lineSeparator());
+            writer.flush();
+            return true;
+        } catch (Exception ex) {
+            System.err.println("Error saving attendance.");
+            ex.printStackTrace();
+            return false;
+        }
     }
-}
-    public void saveEquipment(String record) {
 
-    try {
-
-        FileWriter fw =
-                new FileWriter("data/equipment.txt", true);
-
-        fw.write(record + "\n");
-
-        fw.flush();
-
-        fw.close();
-
-    } catch (Exception e) {
-
-        System.out.println("Error saving equipment.");
-        e.printStackTrace();
+    public boolean saveEquipment(String record) {
+        try (FileWriter writer = new FileWriter("data/equipment.txt", true)) {
+            writer.write(record + System.lineSeparator());
+            writer.flush();
+            return true;
+        } catch (Exception ex) {
+            System.err.println("Error saving equipment.");
+            ex.printStackTrace();
+            return false;
+        }
     }
-}
-    public void saveBooking(String record) {
 
-    try {
-
-        
-
-        System.out.println(
-                "Record = " + record
-        );
-
-        System.out.println(
-                new java.io.File("data/bookings.txt")
-                        .getAbsolutePath()
-        );
-
-        FileWriter fw =
-                new FileWriter("data/bookings.txt", true);
-
-        fw.write(record + "\n");
-
-        fw.flush();
-
-        fw.close();
-
-        System.out.println(
-                "Booking saved."
-        );
-
-    } catch (Exception e) {
-
-        System.out.println("Error saving booking.");
-        e.printStackTrace();
+    public boolean saveBooking(String record) {
+        try (FileWriter writer = new FileWriter("data/bookings.txt", true)) {
+            writer.write(record + System.lineSeparator());
+            writer.flush();
+            return true;
+        } catch (Exception ex) {
+            System.err.println("Error saving booking.");
+            ex.printStackTrace();
+            return false;
+        }
     }
-}
     public boolean updateBookingStatus(String studentId, String classId,
             String status) {
         if (studentId == null || studentId.trim().isEmpty()
@@ -275,25 +219,17 @@ public class FileManager {
             return false;
         }
     }
-    public void saveRating(String record) {
-
-    try {
-
-        FileWriter fw =
-                new FileWriter("data/ratings.txt", true);
-
-        fw.write(record + "\n");
-
-        fw.flush();
-
-        fw.close();
-
-    } catch (Exception e) {
-
-        System.out.println("Error saving rating.");
-        e.printStackTrace();
+    public boolean saveRating(String record) {
+        try (FileWriter writer = new FileWriter("data/ratings.txt", true)) {
+            writer.write(record + System.lineSeparator());
+            writer.flush();
+            return true;
+        } catch (Exception ex) {
+            System.err.println("Error saving rating.");
+            ex.printStackTrace();
+            return false;
+        }
     }
-}
     public boolean saveIssue(String record) {
 
     try {
@@ -315,23 +251,15 @@ public class FileManager {
         return false;
     }
 }
-    public void savePayment(String record) {
-
-    try {
-
-        FileWriter fw =
-                new FileWriter("data/payments.txt", true);
-
-        fw.write(record + "\n");
-
-        fw.flush();
-
-        fw.close();
-
-    } catch (Exception e) {
-
-        System.out.println("Error saving payment.");
-        e.printStackTrace();
+    public boolean savePayment(String record) {
+        try (FileWriter writer = new FileWriter("data/payments.txt", true)) {
+            writer.write(record + System.lineSeparator());
+            writer.flush();
+            return true;
+        } catch (Exception ex) {
+            System.err.println("Error saving payment.");
+            ex.printStackTrace();
+            return false;
+        }
     }
-}
 }

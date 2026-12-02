@@ -13,7 +13,9 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.RowFilter;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableRowSorter;
 import model.User;
 
 public class StaffViewForm extends JFrame {
@@ -21,6 +23,8 @@ public class StaffViewForm extends JFrame {
     private final JTable staffTable;
     private final DefaultTableModel staffModel;
     private final JTextField txtSearch;
+    private final TableRowSorter<DefaultTableModel> sorter;
+    private final JLabel lblCount;
 
     public StaffViewForm() {
         UiTheme.applyDefaults();
@@ -34,7 +38,10 @@ public class StaffViewForm extends JFrame {
         };
         staffTable = new JTable(staffModel);
         UiTheme.styleTable(staffTable);
+        sorter = new TableRowSorter<>(staffModel);
+        staffTable.setRowSorter(sorter);
         txtSearch = new JTextField();
+        lblCount = new JLabel();
 
         initComponents();
         setTitle("SDAMS - Staff Information");
@@ -68,13 +75,14 @@ public class StaffViewForm extends JFrame {
         JButton btnRefresh = UiTheme.createButton("Refresh", UiTheme.SUCCESS);
         JButton btnBack = UiTheme.createButton("Back", new java.awt.Color(71, 85, 105));
 
-        JPanel searchRow = new JPanel(new GridLayout(1, 5, 10, 10));
+        JPanel searchRow = new JPanel(new GridLayout(1, 6, 10, 10));
         searchRow.setOpaque(false);
         searchRow.add(searchLabel);
         searchRow.add(txtSearch);
         searchRow.add(btnSearch);
         searchRow.add(btnRefresh);
         searchRow.add(btnBack);
+        searchRow.add(lblCount);
         top.add(searchRow, BorderLayout.NORTH);
         top.add(UiTheme.createStatCard("Total Staff",
                 String.valueOf(countStaff()), "Non-student accounts"),
@@ -88,6 +96,18 @@ public class StaffViewForm extends JFrame {
         btnRefresh.addActionListener(evt -> loadStaff());
         btnBack.addActionListener(evt -> dispose());
         txtSearch.addActionListener(evt -> searchStaff());
+        txtSearch.getDocument().addDocumentListener(
+                new javax.swing.event.DocumentListener() {
+                    public void insertUpdate(javax.swing.event.DocumentEvent event) {
+                        filterStaff();
+                    }
+                    public void removeUpdate(javax.swing.event.DocumentEvent event) {
+                        filterStaff();
+                    }
+                    public void changedUpdate(javax.swing.event.DocumentEvent event) {
+                        filterStaff();
+                    }
+                });
     }
 
     private void loadStaff() {
@@ -101,6 +121,7 @@ public class StaffViewForm extends JFrame {
                 });
             }
         }
+        filterStaff();
         setTitle("SDAMS - Staff Information (" + staffModel.getRowCount() + ")");
     }
 
@@ -115,25 +136,23 @@ public class StaffViewForm extends JFrame {
     }
 
     private void searchStaff() {
-        String query = txtSearch.getText().trim().toLowerCase(java.util.Locale.ROOT);
-        staffModel.setRowCount(0);
-        int matches = 0;
-        for (User user : new FileManager().readUsers()) {
-            if (!"Student".equals(user.getRole())
-                    && (query.isEmpty()
-                    || user.getUserId().toLowerCase(java.util.Locale.ROOT).contains(query)
-                    || user.getName().toLowerCase(java.util.Locale.ROOT).contains(query)
-                    || user.getUsername().toLowerCase(java.util.Locale.ROOT).contains(query)
-                    || user.getRole().toLowerCase(java.util.Locale.ROOT).contains(query))) {
-                staffModel.addRow(new Object[]{
-                    user.getUserId(), user.getName(),
-                    user.getUsername(), user.getRole()
-                });
-                matches++;
-            }
-        }
-        if (matches == 0) {
-            staffModel.addRow(new Object[]{"No matching staff", "", "", ""});
+        filterStaff();
+    }
+
+    private void filterStaff() {
+        String query = txtSearch.getText().trim();
+        sorter.setRowFilter(query.isEmpty() ? null
+                : RowFilter.regexFilter("(?i)"
+                        + java.util.regex.Pattern.quote(query)));
+        int matches = staffTable.getRowCount();
+        lblCount.setForeground(UiTheme.MUTED);
+        lblCount.setText(matches == 0 ? "No matching records found"
+                : matches + " match" + (matches == 1 ? "" : "es"));
+        if (!query.isEmpty() && matches > 0) {
+            staffTable.setRowSelectionInterval(0, 0);
+            staffTable.scrollRectToVisible(staffTable.getCellRect(0, 0, true));
+        } else {
+            staffTable.clearSelection();
         }
         setTitle("SDAMS - Staff Information (" + matches + " found)");
     }
