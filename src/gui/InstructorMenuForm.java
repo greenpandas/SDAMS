@@ -25,6 +25,8 @@ public class InstructorMenuForm extends javax.swing.JFrame {
 
     private final User currentInstructor;
     private final InstructorService instructorService;
+    private JPanel dashboardContent;
+    private JPanel upcomingSchedules;
 
     public InstructorMenuForm() {
         this(null);
@@ -77,6 +79,7 @@ public class InstructorMenuForm extends javax.swing.JFrame {
 
         JPanel content = new JPanel(new BorderLayout());
         content.setBackground(UiTheme.CONTENT);
+        dashboardContent = content;
         JPanel dashboardTop = new JPanel(new BorderLayout());
         dashboardTop.setOpaque(false);
         dashboardTop.add(UiTheme.createHeader("Instructor Dashboard",
@@ -102,14 +105,14 @@ public class InstructorMenuForm extends javax.swing.JFrame {
                 "Facility issue records"));
         dashboardTop.add(cards, BorderLayout.CENTER);
         content.add(dashboardTop, BorderLayout.NORTH);
-        content.add(createUpcomingSchedules(),
-                BorderLayout.CENTER);
+        upcomingSchedules = createUpcomingSchedules();
+        content.add(upcomingSchedules, BorderLayout.CENTER);
 
         root.add(sidebar, BorderLayout.WEST);
         root.add(content, BorderLayout.CENTER);
         setContentPane(root);
 
-        btnCreateSchedule.addActionListener(evt -> openScheduleManager());
+        btnCreateSchedule.addActionListener(evt -> openScheduleCreator());
         btnViewSchedule.addActionListener(evt -> openScheduleManager());
         btnReportIssue.addActionListener(evt -> reportIssue());
         btnRatings.addActionListener(evt -> new InstructorRatingDialog(
@@ -169,8 +172,21 @@ public class InstructorMenuForm extends javax.swing.JFrame {
         return panel;
     }
 
-    private void createSchedule() {
-        openScheduleManager();
+    private void refreshUpcomingSchedules() {
+        dashboardContent.remove(upcomingSchedules);
+        upcomingSchedules = createUpcomingSchedules();
+        dashboardContent.add(upcomingSchedules, BorderLayout.CENTER);
+        dashboardContent.revalidate();
+        dashboardContent.repaint();
+    }
+
+    private void openScheduleCreator() {
+        if (instructorService.getInstructorId().isEmpty()) {
+            showError("Sign in as an instructor before creating schedules.");
+            return;
+        }
+        new InstructorScheduleCreateDialog(this, instructorService,
+                this::refreshUpcomingSchedules).setVisible(true);
     }
 
     private void openScheduleManager() {

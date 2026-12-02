@@ -13,6 +13,14 @@ import javax.swing.JFrame;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+import javax.swing.border.Border;
+import javax.swing.table.DefaultTableModel;
+import model.ClassSchedule;
+import model.User;
+import service.ClassCatalogue;
+import service.InstructorService;
+import java.awt.Color;
+import java.awt.event.FocusEvent;
 
 public final class ManagementFormBehaviorTest {
 
@@ -25,6 +33,9 @@ public final class ManagementFormBehaviorTest {
                 testStudentManagement();
                 testAdministratorManagement();
                 testPaymentManagement();
+                testScheduleForms();
+                testLegacyFacilityIssues();
+                testButtonStates();
             } catch (Exception ex) {
                 throw new AssertionError(ex);
             }
@@ -39,8 +50,11 @@ public final class ManagementFormBehaviorTest {
             JTextField id = field(form, "txtStudentId", JTextField.class);
             JTextField search = field(form, "txtSearch", JTextField.class);
             JTable table = field(form, "studentTable", JTable.class);
+            int totalStudents = table.getRowCount();
             String proposedId = id.getText();
             assertTrue(!id.isEditable(), "student ID must be read-only");
+            assertTrue(!hasButton(form, "Search"),
+                    "student live filtering must not have a Search button");
             assertTrue(button(form, "Update").isEnabled() == false,
                     "Update starts disabled in Add mode");
 
@@ -51,7 +65,7 @@ public final class ManagementFormBehaviorTest {
             assertTrue(button(form, "Update").isEnabled(),
                     "selecting a record enters Edit mode");
 
-            search.setText("Aina");
+            search.setText("Aiman");
             assertEquals(1, table.getRowCount(), "partial student name filters live");
             assertEquals("S001", id.getText(),
                     "partial name search populates the matching record");
@@ -64,7 +78,8 @@ public final class ManagementFormBehaviorTest {
                     "empty search result clears table selection");
 
             search.setText("");
-            assertEquals(3, table.getRowCount(), "clearing search restores students");
+            assertEquals(totalStudents, table.getRowCount(),
+                    "clearing search restores students");
             assertEquals(proposedId, id.getText(),
                     "clearing search preserves the proposed ID");
             for (int i = 0; i < 5; i++) {
@@ -85,13 +100,16 @@ public final class ManagementFormBehaviorTest {
             JTextField id = field(form, "txtAdminId", JTextField.class);
             JTextField search = field(form, "txtSearch", JTextField.class);
             JTable table = field(form, "adminTable", JTable.class);
+            int totalAdministrators = table.getRowCount();
             String proposedId = id.getText();
             assertTrue(!id.isEditable(), "administrator ID must be read-only");
+            assertTrue(!hasButton(form, "Search"),
+                    "administrator live filtering must not have a Search button");
 
             search.setText("ADM001");
             assertEquals(1, table.getRowCount(), "exact admin ID filters the table");
             assertEquals("ADM001", id.getText(), "selected admin ID populates form");
-            search.setText("Admin Two");
+            search.setText("Khairul");
             assertEquals(1, table.getRowCount(), "partial administrator name filters live");
             assertEquals("ADM002", id.getText(),
                     "partial name search selects the matching administrator");
@@ -100,17 +118,167 @@ public final class ManagementFormBehaviorTest {
             assertEquals(proposedId, id.getText(),
                     "no-match search preserves proposed admin ID");
             search.setText("");
-            assertEquals(2, table.getRowCount(), "clearing search restores admins");
+            assertEquals(totalAdministrators, table.getRowCount(),
+                    "clearing search restores admins");
             assertEquals(proposedId, id.getText(),
                     "clearing search preserves proposed admin ID");
             for (int i = 0; i < 5; i++) {
                 button(form, "Clear").doClick();
             }
+
             assertEquals(proposedId, id.getText(),
                     "repeated Clear clicks preserve administrator ID");
         } finally {
             form.dispose();
         }
+    }
+
+    private static void testButtonStates() {
+        JButton primary = UiTheme.createPrimaryButton("Save");
+        assertReadable(primary, "primary button");
+        primary.getModel().setRollover(true);
+        assertReadable(primary, "hovered primary button");
+        primary.getModel().setPressed(true);
+        primary.getModel().setArmed(true);
+        assertReadable(primary, "pressed primary button");
+        primary.getModel().setPressed(false);
+        primary.getModel().setArmed(false);
+        primary.setEnabled(false);
+        assertReadable(primary, "disabled primary button");
+        primary.setEnabled(true);
+        Border beforeFocus = primary.getBorder();
+        FocusEvent focusGained = new FocusEvent(primary, FocusEvent.FOCUS_GAINED);
+        for (java.awt.event.FocusListener listener : primary.getFocusListeners()) {
+            listener.focusGained(focusGained);
+        }
+
+        assertTrue(beforeFocus != primary.getBorder(),
+                "button keyboard focus must have a visible border change");
+        FocusEvent focusLost = new FocusEvent(primary, FocusEvent.FOCUS_LOST);
+        for (java.awt.event.FocusListener listener : primary.getFocusListeners()) {
+            listener.focusLost(focusLost);
+        }
+    }
+
+    private static void testLegacyFacilityIssues()
+            throws ReflectiveOperationException {
+        FacilityIssueDialog dialog = new FacilityIssueDialog(null);
+        try {
+            DefaultTableModel model = field(dialog, "model", DefaultTableModel.class);
+            JTable table = field(dialog, "table", JTable.class);
+            assertEquals(10, model.getRowCount(),
+                    "legacy two-column facility issues load into the editor");
+            assertEquals(13, model.getColumnCount(),
+                    "facility issue view includes the complete persisted record");
+            assertEquals(12, table.getColumnCount(),
+                    "facility issue table retains the non-ID operational columns");
+            assertEquals(0, table.getColumnModel().getColumn(0).getWidth(),
+                    "facilities officer table hides reporter IDs");
+            assertEquals(9, table.getColumnModel().getColumn(8).getModelIndex(),
+                    "status styling targets the Status column after hiding IDs");
+            assertEquals(0, table.getSelectedRow(),
+                    "opening issue management selects and loads a record");
+        } finally {
+            dialog.dispose();
+        }
+    }
+
+    private static void testScheduleForms() throws Exception {
+            User instructor = new filehandling.FileManager().readUsers().stream()
+                    .filter(user -> "Instructor".equalsIgnoreCase(user.getRole()))
+                    .findFirst().orElseThrow(AssertionError::new);
+            InstructorService service = new InstructorService(instructor.getUserId());
+            InstructorScheduleCreateDialog create =
+                    new InstructorScheduleCreateDialog(null, service, () -> { });
+            InstructorScheduleDialog manage = new InstructorScheduleDialog(null, service);
+            try {
+                JTextField classId = field(create, "classId", JTextField.class);
+                JTextField instructorId = field(create, "instructorId", JTextField.class);
+                JTextField instructorName = field(create, "instructorName", JTextField.class);
+                assertTrue(!classId.isEditable() && classId.getText().startsWith("CLS"),
+                        "create schedule uses an automatically generated read-only ID");
+                assertTrue(!instructorId.isEditable()
+                                && instructor.getUserId().equals(instructorId.getText()),
+                        "create schedule assigns the signed-in instructor");
+                assertTrue(!instructorName.isEditable()
+                                && instructor.getName().equals(instructorName.getText()),
+                        "create schedule displays the instructor name read-only");
+                assertTrue(!containsComponent(create, JTable.class),
+                        "create schedule is a dedicated form without a management table");
+
+                DefaultTableModel scheduleModel =
+                        field(manage, "tableModel", DefaultTableModel.class);
+                JTable table = field(manage, "table", JTable.class);
+                JTextField search = field(manage, "search", JTextField.class);
+                assertEquals(10, scheduleModel.getColumnCount(),
+                        "schedule management shows all operational columns");
+                assertEquals(service.listSchedules(instructor.getUserId()).size(),
+                        scheduleModel.getRowCount(),
+                        "schedule management is scoped to the logged-in instructor");
+                assertTrue(!hasButton(manage, "Search") && !hasButton(manage, "Add Schedule"),
+                        "schedule management has live search and does not create schedules");
+                String className = String.valueOf(scheduleModel.getValueAt(0, 1));
+                search.setText(className);
+                assertTrue(table.getRowCount() > 0 && table.getSelectedRow() == 0,
+                        "schedule search filters live and selects the first result");
+                int modelRow = table.convertRowIndexToModel(table.getSelectedRow());
+                String selectedId = String.valueOf(scheduleModel.getValueAt(modelRow, 0));
+                java.lang.reflect.Method selectedMethod =
+                        manage.getClass().getDeclaredMethod("selectedSchedule");
+                selectedMethod.setAccessible(true);
+                ClassSchedule selected = (ClassSchedule) selectedMethod.invoke(manage);
+                assertEquals(selectedId, selected.getClassId(),
+                        "selected filtered schedule resolves through the model row");
+                String selectedDiscipline = ClassCatalogue.getDiscipline(className);
+                @SuppressWarnings("unchecked")
+                JComboBox<String> disciplineFilter =
+                        field(manage, "disciplineFilter", JComboBox.class);
+                disciplineFilter.setSelectedItem(selectedDiscipline);
+                for (int row = 0; row < table.getRowCount(); row++) {
+                    int filteredModelRow = table.convertRowIndexToModel(row);
+                    assertEquals(selectedDiscipline,
+                            scheduleModel.getValueAt(filteredModelRow, 2),
+                            "discipline filter updates the management table immediately");
+                }
+            } finally {
+                create.dispose();
+                manage.dispose();
+            }
+        }
+
+    private static boolean containsComponent(Container root,
+            Class<? extends Component> type) {
+        for (Component component : root.getComponents()) {
+            if (type.isInstance(component)) {
+                return true;
+            }
+            if (component instanceof Container
+                    && containsComponent((Container) component, type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void assertReadable(JButton button, String message) {
+        Color background = button.getBackground();
+        Color foreground = button.getForeground();
+        assertTrue(background.getRGB() != foreground.getRGB(),
+                message + " must keep foreground and background distinct");
+    }
+
+    private static boolean hasButton(Container root, String text) {
+        for (Component component : root.getComponents()) {
+            if (component instanceof JButton
+                    && text.equals(((JButton) component).getText())) {
+                return true;
+            }
+            if (component instanceof Container
+                    && hasButton((Container) component, text)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @SuppressWarnings("unchecked")
@@ -122,16 +290,19 @@ public final class ManagementFormBehaviorTest {
                     field(form, "cmbStudent", JComboBox.class);
             JTextField search = field(form, "txtSearch", JTextField.class);
             JTable table = field(form, "paymentTable", JTable.class);
-            assertEquals(3, students.getItemCount(),
-                    "payment student selector includes placeholder and both students");
+            assertTrue(students.getItemCount() > 1,
+                    "payment student selector includes a placeholder and eligible students");
             assertEquals("", students.getItemAt(0).getId(),
                     "payment selector starts at its default option");
-            assertEquals("S001", students.getItemAt(1).getId(),
+            int s001Index = optionIndex(students, "S001");
+            assertTrue(s001Index > 0,
                     "payment options retain the underlying student ID");
-            assertTrue(students.getItemAt(1).toString().contains("Aina"),
+            assertTrue(students.getItemAt(s001Index).toString().contains("Aiman"),
                     "payment option displays a human-readable student name");
+            assertTrue(!hasButton(form, "Search"),
+                    "payment live filtering must not have a Search button");
 
-            students.setSelectedIndex(1);
+            students.setSelectedIndex(s001Index);
             Path usersFile = Path.of("data", "users.txt");
             String originalUsers = Files.readString(usersFile, StandardCharsets.UTF_8);
             Files.writeString(usersFile,
@@ -148,7 +319,7 @@ public final class ManagementFormBehaviorTest {
                     "payment submit is disabled when no students are eligible");
             Files.writeString(usersFile, originalUsers, StandardCharsets.UTF_8);
             invoke(form, "loadStudentOptions");
-            students.setSelectedIndex(1);
+            students.setSelectedIndex(optionIndex(students, "S001"));
             invoke(form, "loadStudentOptions");
             assertEquals("S001",
                     students.getItemAt(students.getSelectedIndex()).getId(),
@@ -181,6 +352,15 @@ public final class ManagementFormBehaviorTest {
         Method method = target.getClass().getDeclaredMethod(methodName);
         method.setAccessible(true);
         method.invoke(target);
+    }
+
+    private static int optionIndex(JComboBox<ComboItem> combo, String id) {
+        for (int i = 0; i < combo.getItemCount(); i++) {
+            if (id.equals(combo.getItemAt(i).getId())) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private static JButton button(Container root, String text) {

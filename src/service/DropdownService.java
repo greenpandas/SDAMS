@@ -84,6 +84,31 @@ public final class DropdownService {
         return options;
     }
 
+    public List<ComboItem> getFacilitiesOfficerOptions() {
+        List<ComboItem> options = new ArrayList<>();
+        for (String[] user : readRecords(USERS_FILE, 5)) {
+            if ("FacilitiesOfficer".equalsIgnoreCase(user[4])
+                    || "Facilities Officer".equalsIgnoreCase(user[4])) {
+                options.add(new ComboItem(user[0], user[3]));
+            }
+        }
+        options.sort(Comparator.comparing(ComboItem::toString,
+                String.CASE_INSENSITIVE_ORDER));
+        return options;
+    }
+
+    public String getFacilitiesOfficerName(String officerId) {
+        requireValue(officerId, "Facilities Officer ID");
+        for (String[] user : readRecords(USERS_FILE, 5)) {
+            if (("FacilitiesOfficer".equalsIgnoreCase(user[4])
+                    || "Facilities Officer".equalsIgnoreCase(user[4]))
+                    && user[0].equalsIgnoreCase(officerId.trim())) {
+                return user[3];
+            }
+        }
+        return "Unknown officer";
+    }
+
     public String getClassInstructorId(String classId) {
         requireValue(classId, "Class ID");
         ClassRecord classRecord = classesById().get(
@@ -180,7 +205,8 @@ public final class DropdownService {
         return new ClassSchedule(classRecord.id, classRecord.name,
                 classRecord.dateTime.toLocalDate(),
                 classRecord.dateTime.toLocalTime(), classRecord.instructorId,
-                classRecord.durationMinutes, classRecord.status);
+                classRecord.durationMinutes, classRecord.capacity,
+                classRecord.location, classRecord.status);
     }
 
     public String getDiscipline(String className) {
@@ -412,7 +438,11 @@ public final class DropdownService {
                     row.length > 6 && !row[6].isEmpty()
                             ? row[6] : "Scheduled",
                     row.length > 5 && !row[5].trim().isEmpty()
-                            ? parseDuration(row[5], row[0]) : 60);
+                            ? parseDuration(row[5], row[0]) : 60,
+                    row.length > 7 && !row[7].trim().isEmpty()
+                            ? parseCapacity(row[7], row[0]) : 20,
+                    row.length > 8 && !row[8].trim().isEmpty()
+                            ? row[8] : "Main Training Hall");
             classes.putIfAbsent(row[0].toUpperCase(Locale.ROOT), classRecord);
         }
         List<ClassRecord> result = new ArrayList<>(classes.values());
@@ -474,15 +504,20 @@ public final class DropdownService {
         private final String instructorId;
         private final String status;
         private final int durationMinutes;
+        private final int capacity;
+        private final String location;
 
         private ClassRecord(String id, String name, LocalDateTime dateTime,
-                String instructorId, String status, int durationMinutes) {
+                String instructorId, String status, int durationMinutes,
+                int capacity, String location) {
             this.id = id;
             this.name = name;
             this.dateTime = dateTime;
             this.instructorId = instructorId;
             this.status = status;
             this.durationMinutes = durationMinutes;
+            this.capacity = capacity;
+            this.location = location;
         }
 
         private LocalDateTime getDateTime() {
@@ -505,6 +540,16 @@ public final class DropdownService {
         } catch (NumberFormatException ex) {
             throw invalidRecord(CLASSES_FILE,
                     "class " + classId + " has an invalid duration", ex);
+        }
+    }
+
+    private int parseCapacity(String value, String classId) {
+        try {
+            int capacity = Integer.parseInt(value.trim());
+            return capacity > 0 ? capacity : 20;
+        } catch (NumberFormatException ex) {
+            throw invalidRecord(CLASSES_FILE,
+                    "class " + classId + " has an invalid capacity", ex);
         }
     }
 }

@@ -1,10 +1,10 @@
-I001,Rear changing-room light flickering
-I002,Mat 3 has a split seam
-I003,Water fountain near Studio 2 is leaking
-I004,Boxing-bag bracket requires inspection
-I005,Emergency exit sign is dim
-I006,Main entrance door handle is loose
-I007,Wall mirror 4 has chipped edging
-I008,Studio 1 heating control is not responding
-I009,Focus-pad stitching is damaged
-I010,First aid kit needs restocking
+I001,,Legacy,Other,Rear changing-room light flickering,,Not specified,Medium,,Open,,,
+I002,,Legacy,Other,Mat 3 has a split seam,,Not specified,Medium,,Open,,,
+I003,,Legacy,Other,Water fountain near Studio 2 is leaking,,Not specified,Medium,,Open,,,
+I004,,Legacy,Other,Boxing-bag bracket requires inspection,,Not specified,Medium,,Open,,,
+I005,,Legacy,Other,Emergency exit sign is dim,,Not specified,Medium,,Open,,,
+I006,,Legacy,Other,Main entrance door handle is loose,,Not specified,Medium,,Open,,,
+I007,,Legacy,Other,Wall mirror 4 has chipped edging,,Not specified,Medium,,Open,,,
+I008,,Legacy,Other,Studio 1 heating control is not responding,,Not specified,Medium,,Open,,,
+I009,,Legacy,Other,Focus-pad stitching is damaged,,Not specified,Medium,,Open,,,
+I010,,Legacy,Other,First aid kit needs restocking,,Not specified,Medium,,Open,,,
