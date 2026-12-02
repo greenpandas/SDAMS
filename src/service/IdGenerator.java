@@ -28,15 +28,62 @@ public final class IdGenerator {
     }
 
     public static synchronized String nextId(String prefix) {
-        if (prefix == null || !prefix.matches("[A-Za-z]{1,6}")) {
-            throw new IllegalArgumentException("ID prefix must contain 1-6 letters.");
+        String normalizedPrefix = normalizePrefix(prefix);
+        Map<String, Integer> highWaterMarks = readHighWaterMarks();
+        int highest = Math.max(highWaterMarks.containsKey(normalizedPrefix)
+                ? highWaterMarks.get(normalizedPrefix) : 0,
+                highestExistingId(normalizedPrefix));
+        if (highest >= 999999) {
+            throw new IllegalStateException("No IDs remain for prefix "
+                    + normalizedPrefix + ".");
+        }
+        int next = highest + 1;
+        return normalizedPrefix + String.format(Locale.ROOT, "%03d", next);
+    }
+
+    public static synchronized void commitId(String prefix, String id) {
+        String normalizedPrefix = normalizePrefix(prefix);
+        if (id == null) {
+            throw new IllegalArgumentException("ID is required.");
+        }
+        String normalizedId = id.trim().toUpperCase(Locale.ROOT);
+        int suffix = numericSuffix(normalizedId, normalizedPrefix);
+        if (suffix == 0) {
+            throw new IllegalArgumentException("ID does not match prefix "
+                    + normalizedPrefix + ".");
         }
 
-        String normalizedPrefix = prefix.toUpperCase(Locale.ROOT);
         Map<String, Integer> highWaterMarks = readHighWaterMarks();
-        int highest = highWaterMarks.containsKey(normalizedPrefix)
+        int reserved = highWaterMarks.containsKey(normalizedPrefix)
                 ? highWaterMarks.get(normalizedPrefix) : 0;
+        int existing = highestExistingId(normalizedPrefix);
+        if (idExists(normalizedId)) {
+            throw new IllegalStateException("ID " + normalizedId
+                    + " is already in use.");
+        }
+        if (suffix == reserved && reserved > existing) {
+            return;
+        }
+        if (suffix < Math.max(reserved, existing)
+                || suffix > Math.max(reserved, existing) + 1) {
+            throw new IllegalStateException("ID " + normalizedId
+                    + " is no longer the next available ID.");
+        }
 
+        highWaterMarks.put(normalizedPrefix, Math.max(reserved, suffix));
+        writeHighWaterMarks(highWaterMarks);
+    }
+
+    private static String normalizePrefix(String prefix) {
+        if (prefix == null || !prefix.matches("[A-Za-z]{1,6}")) {
+            throw new IllegalArgumentException(
+                    "ID prefix must contain 1-6 letters.");
+        }
+        return prefix.toUpperCase(Locale.ROOT);
+    }
+
+    private static int highestExistingId(String prefix) {
+        int highest = 0;
         try {
             for (Path records : RECORD_FILES) {
                 if (!Files.exists(records)) {
@@ -47,22 +94,35 @@ public final class IdGenerator {
                     String[] fields = line.split(",", -1);
                     if (fields.length > 0) {
                         highest = Math.max(highest,
-                                numericSuffix(fields[0].trim(), normalizedPrefix));
+                                numericSuffix(fields[0].trim(), prefix));
                     }
                 }
             }
+            return highest;
         } catch (IOException ex) {
             throw new IllegalStateException("Could not inspect existing IDs.", ex);
         }
+    }
 
-        if (highest >= 999999) {
-            throw new IllegalStateException("No IDs remain for prefix "
-                    + normalizedPrefix + ".");
+    private static boolean idExists(String id) {
+        try {
+            for (Path records : RECORD_FILES) {
+                if (!Files.exists(records)) {
+                    continue;
+                }
+                for (String line : Files.readAllLines(records,
+                        StandardCharsets.UTF_8)) {
+                    String[] fields = line.split(",", -1);
+                    if (fields.length > 0
+                            && fields[0].trim().equalsIgnoreCase(id)) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        } catch (IOException ex) {
+            throw new IllegalStateException("Could not inspect existing IDs.", ex);
         }
-        int next = highest + 1;
-        highWaterMarks.put(normalizedPrefix, next);
-        writeHighWaterMarks(highWaterMarks);
-        return normalizedPrefix + String.format(Locale.ROOT, "%03d", next);
     }
 
     private static Map<String, Integer> readHighWaterMarks() {

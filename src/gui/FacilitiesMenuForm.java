@@ -129,8 +129,16 @@ public class FacilitiesMenuForm extends javax.swing.JFrame {
         if (JOptionPane.showConfirmDialog(this, form, "Add Equipment",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
                 == JOptionPane.OK_OPTION) {
-            boolean saved = new FacilitiesService().addEquipment(
-                    equipmentId.getText(), equipmentName.getText());
+            boolean saved;
+            try {
+                saved = new FacilitiesService().addEquipment(
+                        equipmentId.getText(), equipmentName.getText());
+            } catch (IllegalStateException | IllegalArgumentException ex) {
+                JOptionPane.showMessageDialog(this,
+                        "Equipment could not be added: " + ex.getMessage(),
+                        "Equipment", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
             if (saved) {
                 JOptionPane.showMessageDialog(this, "Equipment added successfully.",
                         "Equipment", JOptionPane.INFORMATION_MESSAGE);

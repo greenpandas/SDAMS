@@ -35,6 +35,11 @@ public class AdminManagementForm extends javax.swing.JFrame {
     private TableRowSorter<DefaultTableModel> sorter;
     private JTextField txtSearch;
     private JLabel lblSearchResults;
+    private JButton btnAdd;
+    private JButton btnUpdate;
+    private JButton btnDelete;
+    private FormMode formMode = FormMode.ADD;
+    private String proposedAdminId = "";
 
     public AdminManagementForm() {
         UiTheme.applyDefaults();
@@ -115,10 +120,10 @@ public class AdminManagementForm extends javax.swing.JFrame {
 
         JPanel actions = new JPanel(new java.awt.GridLayout(2, 2, 8, 8));
         actions.setOpaque(false);
-        JButton btnAdd = UiTheme.createButton("Add", UiTheme.SUCCESS);
+        btnAdd = UiTheme.createButton("Add", UiTheme.SUCCESS);
         JButton btnSearch = UiTheme.createButton("Search", UiTheme.PRIMARY);
-        JButton btnUpdate = UiTheme.createButton("Update", UiTheme.PRIMARY);
-        JButton btnDelete = UiTheme.createButton("Delete", UiTheme.DANGER);
+        btnUpdate = UiTheme.createButton("Update", UiTheme.PRIMARY);
+        btnDelete = UiTheme.createButton("Delete", UiTheme.DANGER);
         JButton btnClear = UiTheme.createButton("Clear", new java.awt.Color(100, 116, 139));
         JButton btnViewAll = UiTheme.createButton("View All", UiTheme.PRIMARY);
         JButton btnBack = UiTheme.createButton("Back", new java.awt.Color(71, 85, 105));
@@ -155,6 +160,8 @@ public class AdminManagementForm extends javax.swing.JFrame {
                             && adminTable.getSelectedRow() >= 0) {
                         int row = adminTable.convertRowIndexToModel(
                                 adminTable.getSelectedRow());
+                        formMode = FormMode.EDIT;
+                        updateModeActions();
                         txtAdminId.setText(String.valueOf(tableModel.getValueAt(row, 0)));
                         txtName.setText(String.valueOf(tableModel.getValueAt(row, 1)));
                         txtUsername.setText(String.valueOf(tableModel.getValueAt(row, 2)));
@@ -173,7 +180,7 @@ public class AdminManagementForm extends javax.swing.JFrame {
                         filterAdministrators();
                     }
                 });
-        refreshGeneratedId();
+        beginAddCycle(false);
     }
 
     private void addField(JPanel panel, GridBagConstraints c, int row,
@@ -194,16 +201,24 @@ public class AdminManagementForm extends javax.swing.JFrame {
         if (!validateRequiredFields(true)) {
             return;
         }
-        boolean added = new ManagerService().addAdministrator(
-                txtAdminId.getText().trim(),
-                txtName.getText().trim(),
-                txtUsername.getText().trim(),
-                new String(txtPassword.getPassword()));
+        boolean added;
+        try {
+            added = new ManagerService().addAdministrator(
+                    txtAdminId.getText().trim(),
+                    txtName.getText().trim(),
+                    txtUsername.getText().trim(),
+                    new String(txtPassword.getPassword()));
+        } catch (IllegalStateException | IllegalArgumentException ex) {
+            JOptionPane.showMessageDialog(this,
+                    "Administrator could not be added: " + ex.getMessage(),
+                    "Administrator Not Added", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
         if (added) {
             JOptionPane.showMessageDialog(this,
                     "Administrator added successfully.");
             loadAdministrators();
-            clearFields();
+            beginAddCycle(true);
         } else {
             JOptionPane.showMessageDialog(this,
                     "ID or username already exists, or fields are invalid.",
@@ -216,11 +231,16 @@ public class AdminManagementForm extends javax.swing.JFrame {
     }
 
     private void updateAdministrator() {
+        if (formMode != FormMode.EDIT) {
+            showAdministratorSelectionRequired();
+            return;
+        }
         if (!validateRequiredFields(false)) {
             return;
         }
+        String administratorId = txtAdminId.getText().trim();
         boolean updated = new ManagerService().updateAdministrator(
-                txtAdminId.getText().trim(),
+                administratorId,
                 txtName.getText().trim(),
                 txtUsername.getText().trim(),
                 new String(txtPassword.getPassword()));
@@ -228,6 +248,7 @@ public class AdminManagementForm extends javax.swing.JFrame {
             JOptionPane.showMessageDialog(this,
                     "Administrator updated successfully.");
             loadAdministrators();
+            selectTableRow(administratorId);
         } else {
             JOptionPane.showMessageDialog(this,
                     "Administrator not found or username is already in use.",
@@ -237,10 +258,8 @@ public class AdminManagementForm extends javax.swing.JFrame {
 
     private void deleteAdministrator() {
         String id = txtAdminId.getText().trim();
-        if (id.isEmpty()) {
-            JOptionPane.showMessageDialog(this,
-                    "Select or enter an administrator ID.",
-                    "Validation", JOptionPane.WARNING_MESSAGE);
+        if (formMode != FormMode.EDIT || id.isEmpty()) {
+            showAdministratorSelectionRequired();
             return;
         }
         int result = JOptionPane.showConfirmDialog(this,
@@ -252,7 +271,7 @@ public class AdminManagementForm extends javax.swing.JFrame {
                 JOptionPane.showMessageDialog(this,
                         "Administrator deleted successfully.");
                 loadAdministrators();
-                clearFields();
+                beginAddCycle(true);
             } else {
                 JOptionPane.showMessageDialog(this,
                         "Administrator was not deleted. It may no longer exist, or the file could not be updated.",
@@ -290,13 +309,16 @@ public class AdminManagementForm extends javax.swing.JFrame {
     }
 
     private void clearFields() {
-        txtAdminId.setText("");
-        txtName.setText("");
-        txtUsername.setText("");
-        txtPassword.setText("");
+        boolean wasEditing = formMode == FormMode.EDIT;
+        formMode = FormMode.ADD;
+        updateModeActions();
         txtSearch.setText("");
         adminTable.clearSelection();
-        refreshGeneratedId();
+        clearEditableFields();
+        if (wasEditing) {
+            generateProposedId();
+        }
+        txtAdminId.setText(proposedAdminId);
         txtName.requestFocus();
     }
 
@@ -304,7 +326,8 @@ public class AdminManagementForm extends javax.swing.JFrame {
         tableModel.setRowCount(0);
         ArrayList<User> users = new FileManager().readUsers();
         for (User user : users) {
-            if ("Administrator".equals(user.getRole())) {
+            if (user.getRole() != null
+                    && "Administrator".equalsIgnoreCase(user.getRole().trim())) {
                 tableModel.addRow(new Object[]{
                     user.getUserId(), user.getName(), user.getUsername()
                 });
@@ -318,6 +341,10 @@ public class AdminManagementForm extends javax.swing.JFrame {
         if (query.isEmpty()) {
             sorter.setRowFilter(null);
             adminTable.clearSelection();
+            formMode = FormMode.ADD;
+            updateModeActions();
+            clearEditableFields();
+            txtAdminId.setText(proposedAdminId);
             lblSearchResults.setText(tableModel.getRowCount()
                     + " administrator"
                     + (tableModel.getRowCount() == 1 ? "" : "s"));
@@ -328,29 +355,63 @@ public class AdminManagementForm extends javax.swing.JFrame {
                 "(?i)" + java.util.regex.Pattern.quote(query)));
         int matches = adminTable.getRowCount();
         lblSearchResults.setText(matches == 0
-                ? "No matching records found"
+                ? "No matching administrator found."
                 : matches + " match" + (matches == 1 ? "" : "es"));
         if (matches > 0) {
             adminTable.setRowSelectionInterval(0, 0);
             adminTable.scrollRectToVisible(adminTable.getCellRect(0, 0, true));
         } else {
             adminTable.clearSelection();
-            txtAdminId.setText("");
-            txtName.setText("");
-            txtUsername.setText("");
-            txtPassword.setText("");
+            formMode = FormMode.ADD;
+            updateModeActions();
+            clearEditableFields();
+            txtAdminId.setText(proposedAdminId);
         }
     }
 
-    private void refreshGeneratedId() {
+    private void beginAddCycle(boolean generateId) {
+        formMode = FormMode.ADD;
+        updateModeActions();
+        txtSearch.setText("");
+        adminTable.clearSelection();
+        clearEditableFields();
+        if (generateId || proposedAdminId.isEmpty()) {
+            generateProposedId();
+        }
+        txtAdminId.setText(proposedAdminId);
+    }
+
+    private void generateProposedId() {
         try {
-            txtAdminId.setText(IdGenerator.nextId("ADM"));
+            proposedAdminId = IdGenerator.nextId("ADM");
         } catch (IllegalStateException ex) {
+            proposedAdminId = "";
             txtAdminId.setText("");
             JOptionPane.showMessageDialog(this,
-                    "An administrator ID could not be generated. Check that the data folder is writable.",
+                    "An administrator ID could not be generated: "
+                            + ex.getMessage(),
                     "ID Generation Failed", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    private void clearEditableFields() {
+        txtName.setText("");
+        txtUsername.setText("");
+        txtPassword.setText("");
+    }
+
+    private void updateModeActions() {
+        if (btnAdd != null) {
+            btnAdd.setEnabled(formMode == FormMode.ADD);
+            btnUpdate.setEnabled(formMode == FormMode.EDIT);
+            btnDelete.setEnabled(formMode == FormMode.EDIT);
+        }
+    }
+
+    private void showAdministratorSelectionRequired() {
+        JOptionPane.showMessageDialog(this,
+                "Select an administrator record first.",
+                "Selection Required", JOptionPane.WARNING_MESSAGE);
     }
 
     private void backToManager() {

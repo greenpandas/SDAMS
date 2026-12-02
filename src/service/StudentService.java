@@ -31,10 +31,10 @@ public class StudentService {
         FileManager fileManager = new FileManager();
         ArrayList<User> users = fileManager.readUsers();
         boolean studentExists = users.stream().anyMatch(user ->
-                "Student".equals(user.getRole())
+                "Student".equalsIgnoreCase(user.getRole())
                 && user.getUserId().equalsIgnoreCase(studentId.trim()));
         boolean instructorExists = users.stream().anyMatch(user ->
-                "Instructor".equals(user.getRole())
+                "Instructor".equalsIgnoreCase(user.getRole())
                 && user.getUserId().equalsIgnoreCase(instructorId.trim()));
         if (!studentExists || !instructorExists) {
             return false;
@@ -90,6 +90,7 @@ public class StudentService {
                 name.trim() + "," +
                 "Student";
 
+        IdGenerator.commitId("S", studentId.trim());
         return fileManager.saveUser(record);
     }
 
@@ -116,8 +117,8 @@ public class StudentService {
                     && user.getUsername().equalsIgnoreCase(username.trim())) {
                 return false;
             }
-            if (user.getRole().equals("Student")
-                    && user.getUserId().equals(studentId.trim())) {
+            if ("Student".equalsIgnoreCase(user.getRole())
+                    && user.getUserId().equalsIgnoreCase(studentId.trim())) {
                 user.setName(name);
                 user.setUsername(username);
                 if (!password.isEmpty()) {
@@ -140,8 +141,8 @@ public class StudentService {
         FileManager fileManager = new FileManager();
         ArrayList<User> users = fileManager.readUsers();
         boolean removed = users.removeIf(user
-                -> user.getRole().equals("Student")
-                && user.getUserId().equals(studentId.trim()));
+                -> "Student".equalsIgnoreCase(user.getRole())
+                && user.getUserId().equalsIgnoreCase(studentId.trim()));
 
         return removed && fileManager.overwriteUsers(users);
     }

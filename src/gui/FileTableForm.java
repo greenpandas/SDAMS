@@ -102,6 +102,15 @@ public class FileTableForm extends JFrame {
                     continue;
                 }
                 Object[] row = new Object[columns.length];
+                if (columns.length == 4 && isAttendanceFile()
+                        && data.length == 3) {
+                    row[0] = data[0].trim();
+                    row[1] = "";
+                    row[2] = data[1].trim();
+                    row[3] = data[2].trim();
+                    tableModel.addRow(row);
+                    continue;
+                }
                 for (int i = 0; i < columns.length; i++) {
                     row[i] = i < data.length ? data[i].trim() : "";
                 }
@@ -114,6 +123,10 @@ public class FileTableForm extends JFrame {
             return;
         }
         updateCount();
+    }
+
+    private boolean isAttendanceFile() {
+        return filePath.replace('\\', '/').endsWith("/attendance.txt");
     }
 
     private void filter() {

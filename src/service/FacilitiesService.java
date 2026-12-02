@@ -28,6 +28,7 @@ public class FacilitiesService {
         } catch (Exception ex) {
             return false;
         }
+        IdGenerator.commitId("E", equipmentId.trim());
         return new FileManager().saveEquipment(equipmentId.trim()
                 + "," + equipmentName.trim());
     }

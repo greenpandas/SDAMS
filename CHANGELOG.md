@@ -1,5 +1,13 @@
 # Changelog
 
+## 2 December 2026 - Dropdown, ID, and search fixes
+
+- Added file-backed dropdown options for future student bookings, active booking cancellation, eligible class-linked instructor ratings where the source data supports them, payment students, and attendance classes/booked students.
+- Added searchable record-mode behavior for student and administrator management; generated IDs are read-only, Clear preserves the current Add proposal, and selection is required before update/delete.
+- Changed ID generation to preview without reserving. IDs are committed only during create operations, rechecked before persistence, and retained in the high-water ledger after deletion.
+- Attendance records created by the GUI now include the selected class ID. Existing three-field attendance rows remain readable and are shown as legacy entries.
+- Added isolated dropdown, attendance, ID-generator, and Swing management-form behavior tests.
+
 ## 2 December 2026 - Source audit and reliability pass
 
 - Added successful-login confirmation with the account name and role and guarded against duplicate dashboard launches.

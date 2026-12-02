@@ -16,6 +16,7 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JLabel;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
@@ -23,6 +24,9 @@ import javax.swing.JPanel;
 import javax.swing.JTextField;
 import javax.swing.WindowConstants;
 import model.User;
+import service.AttendanceService;
+import service.DropdownService;
+import java.util.List;
 
 public class AttendanceOfficerDashboard extends JFrame {
 
@@ -96,7 +100,7 @@ public class AttendanceOfficerDashboard extends JFrame {
         content.add(top, BorderLayout.NORTH);
         content.add(UiTheme.createRecentTablePanel("Recent Attendance",
                 ATTENDANCE_FILE,
-                new String[]{"Student ID", "Date", "Status"}),
+                new String[]{"Student ID", "Class ID", "Date", "Status"}),
                 BorderLayout.CENTER);
 
         root.add(sidebar, BorderLayout.WEST);
@@ -108,7 +112,7 @@ public class AttendanceOfficerDashboard extends JFrame {
         btnRecordAttendance.addActionListener(evt -> showRecordDialog());
         btnViewAttendance.addActionListener(evt
                 -> new FileTableForm("Attendance Records", ATTENDANCE_FILE,
-                        new String[]{"Student ID", "Date", "Status"})
+                        new String[]{"Student ID", "Class ID", "Date", "Status"})
                         .setVisible(true));
         btnLogout.addActionListener(evt -> logout());
     }
@@ -128,12 +132,31 @@ public class AttendanceOfficerDashboard extends JFrame {
         JDialog dialog = new JDialog(this, "Record Attendance", true);
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
 
-        JTextField txtStudentId = new JTextField();
-        JTextField txtDate = new JTextField(LocalDate.now().toString());
+        DropdownService dropdownService = new DropdownService();
+        List<ComboItem> classes;
+        try {
+            classes = dropdownService.getScheduledClassOptions();
+        } catch (IllegalStateException ex) {
+            showError(this, "Could not load scheduled classes: "
+                    + ex.getMessage());
+            return;
+        }
+        JComboBox<ComboItem> cmbClass = new JComboBox<>();
+        cmbClass.addItem(new ComboItem("", "-- Select a scheduled class --"));
+        for (ComboItem option : classes) {
+            cmbClass.addItem(option);
+        }
+        cmbClass.setSelectedIndex(0);
+        cmbClass.setEnabled(!classes.isEmpty());
+        JComboBox<ComboItem> cmbStudent = new JComboBox<>();
+        cmbStudent.addItem(new ComboItem("", "-- Select a booked student --"));
+        cmbStudent.setEnabled(false);
+        JLabel lblStudentState = new JLabel(classes.isEmpty()
+                ? "No scheduled classes are available."
+                : "Select a class to load its booked students.");
+        JLabel lblDate = new JLabel("Select a class first");
         JComboBox<String> cmbStatus =
                 new JComboBox<>(new String[]{"Present", "Absent", "Late"});
-        UiTheme.styleField(txtStudentId);
-        UiTheme.styleField(txtDate);
         cmbStatus.setPreferredSize(new Dimension(260, 38));
 
         JPanel form = new JPanel(new GridBagLayout());
@@ -145,58 +168,114 @@ public class AttendanceOfficerDashboard extends JFrame {
 
         gbc.gridx = 0;
         gbc.gridy = 0;
-        form.add(UiTheme.createFieldLabel("Student ID"), gbc);
+        form.add(UiTheme.createFieldLabel("Scheduled class"), gbc);
         gbc.gridx = 1;
-        form.add(txtStudentId, gbc);
+        form.add(cmbClass, gbc);
 
         gbc.gridx = 0;
         gbc.gridy = 1;
-        form.add(UiTheme.createFieldLabel("Date (YYYY-MM-DD)"), gbc);
+        form.add(UiTheme.createFieldLabel("Booked student"), gbc);
         gbc.gridx = 1;
-        form.add(txtDate, gbc);
+        form.add(cmbStudent, gbc);
 
         gbc.gridx = 0;
         gbc.gridy = 2;
+        form.add(UiTheme.createFieldLabel("Eligible students"), gbc);
+        gbc.gridx = 1;
+        form.add(lblStudentState, gbc);
+
+        gbc.gridx = 0;
+        gbc.gridy = 3;
+        form.add(UiTheme.createFieldLabel("Session date"), gbc);
+        gbc.gridx = 1;
+        form.add(lblDate, gbc);
+
+        gbc.gridx = 0;
+        gbc.gridy = 4;
         form.add(UiTheme.createFieldLabel("Status"), gbc);
         gbc.gridx = 1;
         form.add(cmbStatus, gbc);
 
         JButton btnSave = UiTheme.createButton("Save", UiTheme.SUCCESS);
         JButton btnCancel = UiTheme.createButton("Cancel", UiTheme.MUTED);
+        btnSave.setEnabled(false);
         JPanel buttons = new JPanel();
         buttons.setBackground(UiTheme.CONTENT);
         buttons.setBorder(BorderFactory.createEmptyBorder(0, 24, 20, 24));
         buttons.add(btnSave);
         buttons.add(btnCancel);
 
-        btnSave.addActionListener(evt -> {
-            String studentId = txtStudentId.getText().trim().toUpperCase();
-            String date = txtDate.getText().trim();
-            String status = (String) cmbStatus.getSelectedItem();
-
-            if (studentId.isEmpty()) {
-                showError(dialog, "Please enter a Student ID.");
-                return;
-            }
-            if (!studentExists(studentId)) {
-                showError(dialog, "Student ID " + studentId + " was not found.");
+        cmbClass.addActionListener(evt -> {
+            ComboItem selectedClass = (ComboItem) cmbClass.getSelectedItem();
+            cmbStudent.removeAllItems();
+            cmbStudent.addItem(new ComboItem("", "-- Select a booked student --"));
+            if (selectedClass == null || selectedClass.getId() == null
+                    || selectedClass.getId().isEmpty()) {
+                cmbStudent.setEnabled(false);
+                lblStudentState.setText("Select a class to load its booked students.");
+                lblDate.setText("Select a class first");
+                btnSave.setEnabled(false);
+                cmbStudent.revalidate();
+                cmbStudent.repaint();
                 return;
             }
             try {
-                LocalDate.parse(date);
-            } catch (DateTimeParseException ex) {
-                showError(dialog, "Please enter the date as YYYY-MM-DD.");
+                List<ComboItem> students =
+                        dropdownService.getBookedStudentOptions(selectedClass.getId());
+                for (ComboItem student : students) {
+                    cmbStudent.addItem(student);
+                }
+                cmbStudent.setSelectedIndex(0);
+                cmbStudent.setEnabled(!students.isEmpty());
+                lblStudentState.setText(students.isEmpty()
+                        ? "No active bookings exist for this class."
+                        : students.size() + " booked student"
+                                + (students.size() == 1 ? "" : "s"));
+                lblDate.setText(dropdownService.getClassDate(selectedClass.getId()));
+                btnSave.setEnabled(!students.isEmpty());
+                cmbStudent.revalidate();
+                cmbStudent.repaint();
+            } catch (IllegalStateException | IllegalArgumentException ex) {
+                cmbStudent.setEnabled(false);
+                btnSave.setEnabled(false);
+                lblStudentState.setText("Could not load eligible students.");
+                showError(dialog, ex.getMessage());
+            }
+        });
+
+        btnSave.addActionListener(evt -> {
+            ComboItem selectedClass = (ComboItem) cmbClass.getSelectedItem();
+            ComboItem selectedStudent = (ComboItem) cmbStudent.getSelectedItem();
+            if (selectedClass == null || selectedClass.getId() == null
+                    || selectedClass.getId().isEmpty()
+                    || selectedStudent == null || selectedStudent.getId() == null
+                    || selectedStudent.getId().isEmpty()) {
+                showError(dialog, "Select a class and an eligible booked student.");
                 return;
             }
-            if (attendanceExists(studentId, date)) {
-                showError(dialog,
-                        "Attendance already exists for this student and date.");
+            String studentId = selectedStudent.getId().trim().toUpperCase();
+            String classId = selectedClass.getId();
+            String date = lblDate.getText().trim();
+            String status = (String) cmbStatus.getSelectedItem();
+
+            try {
+                LocalDate.parse(date);
+            } catch (DateTimeParseException ex) {
+                showError(dialog, "Select a valid scheduled class.");
                 return;
             }
 
-            if (!new FileManager().saveAttendance(
-                    studentId + "," + date + "," + status)) {
-                showError(dialog, "Attendance could not be saved. Check file access and try again.");
+            boolean saved;
+            try {
+                saved = new AttendanceService().recordAttendance(
+                        studentId, classId, date, status);
+            } catch (IllegalStateException | IllegalArgumentException ex) {
+                showError(dialog, "Attendance could not be recorded: "
+                        + ex.getMessage());
+                return;
+            }
+            if (!saved) {
+                showError(dialog, "This student is not eligible or attendance already exists for the session.");
                 return;
             }
             JOptionPane.showMessageDialog(dialog,
@@ -229,33 +308,6 @@ public class AttendanceOfficerDashboard extends JFrame {
     }
 
     // ----- File helpers -----
-    private boolean studentExists(String studentId) {
-        for (User user : new FileManager().readUsers()) {
-            if ("Student".equals(user.getRole())
-                    && user.getUserId().equalsIgnoreCase(studentId)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean attendanceExists(String studentId, String date) {
-        try (BufferedReader reader =
-                new BufferedReader(new FileReader(ATTENDANCE_FILE))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String[] data = line.split(",", -1);
-                if (data.length >= 2
-                        && data[0].trim().equalsIgnoreCase(studentId)
-                        && data[1].trim().equalsIgnoreCase(date)) {
-                    return true;
-                }
-            }
-        } catch (Exception ignored) {
-        }
-        return false;
-    }
-
     private int countStatus(String status) {
         int count = 0;
         try (BufferedReader reader =
@@ -263,7 +315,9 @@ public class AttendanceOfficerDashboard extends JFrame {
             String line;
             while ((line = reader.readLine()) != null) {
                 String[] data = line.split(",");
-                if (data.length >= 3 && data[2].trim().equalsIgnoreCase(status)) {
+                int statusIndex = data.length >= 4 ? 3 : 2;
+                if (data.length > statusIndex
+                        && data[statusIndex].trim().equalsIgnoreCase(status)) {
                     count++;
                 }
             }

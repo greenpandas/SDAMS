@@ -7,6 +7,10 @@ package service;
 import filehandling.FileManager;
 import java.io.BufferedReader;
 import java.io.FileReader;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import model.User;
 
@@ -23,7 +27,7 @@ public class BookingService {
         ArrayList<User> users = new FileManager().readUsers();
         String resolvedStudentId = null;
         for (User user : users) {
-            if ("Student".equals(user.getRole())
+            if ("Student".equalsIgnoreCase(user.getRole())
                     && ((user.getUserId() != null
                     && user.getUserId().equalsIgnoreCase(studentId))
                     || (user.getUsername() != null
@@ -51,7 +55,7 @@ public class BookingService {
         ArrayList<User> users = new FileManager().readUsers();
         String resolvedStudentId = null;
         for (User user : users) {
-            if ("Student".equals(user.getRole())
+            if ("Student".equalsIgnoreCase(user.getRole())
                     && ((user.getUserId() != null
                     && user.getUserId().equalsIgnoreCase(studentId))
                     || (user.getUsername() != null
@@ -71,8 +75,18 @@ public class BookingService {
             String line;
             while ((line = reader.readLine()) != null) {
                 String[] data = line.split(",", -1);
-                if (data.length > 0
+                if (data.length >= 4
                         && data[0].trim().equalsIgnoreCase(classId)) {
+                    try {
+                        LocalDateTime classTime = LocalDateTime.of(
+                                LocalDate.parse(data[2].trim()),
+                                LocalTime.parse(data[3].trim()));
+                        if (!classTime.isAfter(LocalDateTime.now())) {
+                            return false;
+                        }
+                    } catch (DateTimeParseException ex) {
+                        return false;
+                    }
                     classExists = true;
                     break;
                 }

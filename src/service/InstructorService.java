@@ -37,6 +37,7 @@ public class InstructorService {
         } catch (Exception ex) {
             return false;
         }
+        IdGenerator.commitId("C", classId.trim());
         return fileManager.saveClass(String.join(",",
                 classId.trim(), className.trim(), date.trim(), time.trim()));
     }
@@ -58,6 +59,7 @@ public class InstructorService {
         } catch (Exception ex) {
             return false;
         }
+        IdGenerator.commitId("I", issueId.trim());
         return fileManager.saveIssue(String.join(",",
                 issueId.trim(), description.trim()));
     }
