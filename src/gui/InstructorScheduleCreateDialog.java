@@ -2,7 +2,10 @@ package gui;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -51,8 +54,8 @@ public final class InstructorScheduleCreateDialog extends JDialog {
         this.service = service;
         this.onSaved = onSaved;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-        setSize(650, 650);
-        setMinimumSize(new Dimension(560, 600));
+        setSize(780, 700);
+        setMinimumSize(new Dimension(700, 650));
         setLocationRelativeTo(owner);
         build();
         resetEditableFields();
@@ -66,7 +69,7 @@ public final class InstructorScheduleCreateDialog extends JDialog {
         root.add(UiTheme.createHeader("Create Schedule",
                 "Create a new class session for your students"), BorderLayout.NORTH);
 
-        JPanel form = new JPanel(new GridLayout(0, 2, 10, 10));
+        JPanel form = new JPanel(new GridBagLayout());
         form.setBackground(UiTheme.CARD);
         form.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(UiTheme.BORDER),
@@ -98,24 +101,25 @@ public final class InstructorScheduleCreateDialog extends JDialog {
             }
         });
 
-        addField(form, "Generated Class ID", classId);
-        addField(form, "Instructor ID", instructorId);
-        addField(form, "Instructor name", instructorName);
-        addField(form, "Discipline", discipline);
-        addField(form, "Class name", className);
-        addField(form, "Date", date);
-        addField(form, "Start time", startTime);
-        addField(form, "Duration (minutes)", duration);
-        addField(form, "Capacity", capacity);
-        addField(form, "Training room", location);
+        int row = 0;
+        addField(form, "Generated Class ID", classId, row++);
+        addField(form, "Instructor ID", instructorId, row++);
+        addField(form, "Instructor name", instructorName, row++);
+        addField(form, "Discipline", discipline, row++);
+        addField(form, "Class name", className, row++);
+        addField(form, "Date", date, row++);
+        addField(form, "Start time", startTime, row++);
+        addField(form, "Duration (minutes)", duration, row++);
+        addField(form, "Capacity", capacity, row++);
+        addField(form, "Training room", location, row++);
         JPanel availabilityRow = new JPanel(new BorderLayout());
         availabilityRow.setOpaque(false);
         availabilityRow.add(availability, BorderLayout.CENTER);
-        form.add(new JLabel("Available times"));
-        form.add(availabilityRow);
+        addField(form, "Available times", availabilityRow, row);
 
-        JPanel buttons = new JPanel();
+        JPanel buttons = new JPanel(new GridLayout(1, 3, 10, 0));
         buttons.setOpaque(false);
+        buttons.setPreferredSize(new Dimension(0, 48));
         javax.swing.JButton create = UiTheme.createPrimaryButton("Create Schedule");
         javax.swing.JButton clear = UiTheme.createSecondaryButton("Clear");
         javax.swing.JButton cancel = UiTheme.createSecondaryButton("Cancel");
@@ -135,9 +139,26 @@ public final class InstructorScheduleCreateDialog extends JDialog {
         cancel.addActionListener(event -> dispose());
     }
 
-    private void addField(JPanel panel, String label, java.awt.Component field) {
-        panel.add(UiTheme.createFieldLabel(label));
-        panel.add(field);
+    private void addField(JPanel panel, String text, java.awt.Component field,
+            int row) {
+        JLabel label = UiTheme.createFieldLabel(text);
+        if (field instanceof javax.swing.JComponent) {
+            label.setLabelFor((javax.swing.JComponent) field);
+        }
+        GridBagConstraints labelConstraints = new GridBagConstraints();
+        labelConstraints.gridx = 0;
+        labelConstraints.gridy = row;
+        labelConstraints.anchor = GridBagConstraints.WEST;
+        labelConstraints.insets = new Insets(5, 4, 5, 12);
+        panel.add(label, labelConstraints);
+
+        GridBagConstraints fieldConstraints = new GridBagConstraints();
+        fieldConstraints.gridx = 1;
+        fieldConstraints.gridy = row;
+        fieldConstraints.weightx = 1;
+        fieldConstraints.fill = GridBagConstraints.HORIZONTAL;
+        fieldConstraints.insets = new Insets(5, 4, 5, 4);
+        panel.add(field, fieldConstraints);
     }
 
     private void styleReadOnly(JTextField field) {
