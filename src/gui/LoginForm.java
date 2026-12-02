@@ -35,10 +35,12 @@ public class LoginForm extends javax.swing.JFrame {
     private static final Color CARD = new Color(30, 41, 59);
     private static final Color FIELD = new Color(51, 65, 85);
     private static final Color BORDER = new Color(71, 85, 105);
-    private static final Color PRIMARY = new Color(37, 99, 235);
-    private static final Color DANGER = new Color(239, 68, 68);
+    private static final Color PRIMARY = UiTheme.PRIMARY;
+    private static final Color DANGER = UiTheme.DANGER;
 
     public LoginForm() {
+        new service.DataMigrationService().migrateLegacyFiles();
+        UiTheme.applyDefaults();
         initComponents();
         setTitle("SDAMS - Login");
         setSize(900, 650);
@@ -181,15 +183,7 @@ public class LoginForm extends javax.swing.JFrame {
     }
 
     private JButton createButton(String text, Color background) {
-        JButton button = new JButton(text);
-        button.setFont(new Font("Segoe UI", Font.BOLD, 14));
-        button.setForeground(Color.WHITE);
-        button.setBackground(background);
-        button.setOpaque(true);
-        button.setBorderPainted(false);
-        button.setFocusPainted(false);
-        button.setCursor(new java.awt.Cursor(java.awt.Cursor.HAND_CURSOR));
-        return button;
+        return UiTheme.createButton(text, background);
     }
 
     private void txtUsernameActionPerformed(java.awt.event.ActionEvent evt) {
@@ -259,7 +253,7 @@ public class LoginForm extends javax.swing.JFrame {
             return new StudentMenuForm(user);
         }
         if ("Instructor".equals(role)) {
-            return new InstructorMenuForm();
+            return new InstructorMenuForm(user);
         }
         if ("AttendanceOfficer".equals(role)
                 || "Attendance Officer".equals(role)) {

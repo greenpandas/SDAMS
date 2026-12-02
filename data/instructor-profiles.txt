@@ -1,0 +1,3 @@
+INS001,Karate
+INS002,Judo
+INS003,Taekwondo
