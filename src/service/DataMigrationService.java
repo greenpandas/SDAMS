@@ -71,8 +71,20 @@ public final class DataMigrationService {
                     && isPast(fields[2], fields[3], today)) {
                 status = "Completed";
             }
+            String capacity = "20";
+            if (fields.length > 7 && !fields[7].trim().isEmpty()) {
+                try {
+                    if (Integer.parseInt(fields[7].trim()) > 0) {
+                        capacity = fields[7].trim();
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            String location = fields.length > 8 && !fields[8].trim().isEmpty()
+                    ? fields[8].trim() : "Main Training Hall";
             migrated.add(String.join(",", fields[0].trim(), fields[1].trim(),
-                    fields[2].trim(), fields[3].trim(), instructor, duration, status));
+                    fields[2].trim(), fields[3].trim(), instructor, duration,
+                    status, capacity, location));
         }
         return migrated;
     }
@@ -130,23 +142,51 @@ public final class DataMigrationService {
                 migrated.add(line);
                 continue;
             }
-            String category = fields.length >= 10 ? fields[2].trim() : "General";
-            String priority = fields.length >= 10 ? fields[3].trim() : "Medium";
+            if (fields.length >= 13) {
+                migrated.add(line);
+                continue;
+            }
+            String reporterId = "";
             String reportedBy = fields.length >= 10 ? fields[4].trim() : "Legacy";
-            String reportedDate = fields.length >= 10 ? fields[5].trim() : "";
+            String category = fields.length >= 10 ? fields[2].trim() : "Other";
+            String description = fields[1].trim();
             String equipmentId = fields.length >= 10 ? fields[6].trim() : "";
+            String location = "Not specified";
+            String priority = fields.length >= 10 ? fields[3].trim() : "Medium";
+            String reportedDate = fields.length >= 10 ? fields[5].trim() : "";
             String status = fields.length >= 10
-                    ? (fields[7].trim().isEmpty() ? "Open" : fields[7].trim())
+                    ? fields[7].trim()
                     : fields.length > 2 && !fields[2].trim().isEmpty()
-                    ? fields[2].trim() : "Open";
-            String date = fields.length >= 10 ? fields[8].trim()
-                    : fields.length > 3 ? fields[3].trim() : "";
+                            ? fields[2].trim() : "Open";
+            String assignedTo = "";
             String notes = fields.length >= 10 ? fields[9].trim()
                     : fields.length > 4 ? fields[4].trim() : "";
-            migrated.add(fields[0].trim() + "," + fields[1].trim() + ","
-                    + category + "," + priority + "," + reportedBy + ","
-                    + reportedDate + "," + equipmentId + "," + status + ","
-                    + date + "," + notes);
+            String resolvedDate = fields.length >= 10 ? fields[8].trim()
+                    : fields.length > 3 ? fields[3].trim() : "";
+
+            if (category.equalsIgnoreCase("General")
+                    || category.equalsIgnoreCase("Facility")) {
+                category = "Other";
+            } else if (category.equalsIgnoreCase("Cleanliness")) {
+                category = "Cleaning";
+            } else if (!Arrays.asList("Equipment", "Safety", "Cleaning",
+                    "Electrical", "Plumbing", "Structural", "Other")
+                    .contains(category)) {
+                category = "Other";
+            }
+            if (priority.equalsIgnoreCase("Urgent")) {
+                priority = "Critical";
+            } else if (!Arrays.asList("Low", "Medium", "High", "Critical")
+                    .contains(priority)) {
+                priority = "Medium";
+            }
+            if (!Arrays.asList("Open", "In Progress", "Resolved")
+                    .contains(status)) {
+                status = "Open";
+            }
+            migrated.add(String.join(",", fields[0].trim(), reporterId, reportedBy,
+                    category, description, equipmentId, location, priority,
+                    reportedDate, status, assignedTo, notes, resolvedDate));
         }
         return migrated;
     }
@@ -233,7 +273,8 @@ public final class DataMigrationService {
                 String classId = IdGenerator.nextId("CLS");
                 IdGenerator.commitId("CLS", classId);
                 classes.add(classId + "," + className + "," + date + ","
-                        + time + "," + instructorId + ",60,Scheduled");
+                        + time + "," + instructorId
+                        + ",60,Scheduled,20,Main Training Hall");
                 futureSeedIds.add(classId);
                 present++;
                 classChoice++;
@@ -289,7 +330,8 @@ public final class DataMigrationService {
             LocalDate date = LocalDate.now().minusDays(index + 1);
             String className = entry.getValue().get(0);
             classes.add(classId + "," + className + "," + date
-                    + ",18:00," + instructorId + ",60,Completed");
+                    + ",18:00," + instructorId
+                    + ",60,Completed,20,Main Training Hall");
             addBooking(bookings, studentOne, classId);
             addBooking(bookings, studentTwo, classId);
             attendance.add(studentOne + "," + classId + "," + date

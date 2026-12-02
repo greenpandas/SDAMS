@@ -16,13 +16,13 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.RowFilter;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableRowSorter;
 import model.ClassSchedule;
 import service.ClassCatalogue;
-import service.IdGenerator;
 import service.InstructorService;
 import service.DropdownService;
 
@@ -32,8 +32,9 @@ public final class InstructorScheduleDialog extends JDialog {
             DateTimeFormatter.ofPattern("EEE, d MMM yyyy");
     private final InstructorService service;
     private final DefaultTableModel tableModel = new DefaultTableModel(
-            new Object[]{"Class ID", "Class", "Date", "Start", "End",
-                "Instructor", "Status"}, 0) {
+            new Object[]{"Class ID", "Class Name", "Discipline", "Instructor",
+                "Date", "Start Time", "End Time", "Capacity", "Location",
+                "Status"}, 0) {
         @Override
         public boolean isCellEditable(int row, int column) {
             return false;
@@ -43,15 +44,19 @@ public final class InstructorScheduleDialog extends JDialog {
     private final TableRowSorter<DefaultTableModel> sorter =
             new TableRowSorter<>(tableModel);
     private final JTextField search = new JTextField();
+    private final JLabel resultCount = new JLabel();
     private final JComboBox<String> statusFilter = new JComboBox<>(
-            new String[]{"Scheduled"});
+            new String[]{"All statuses", "Scheduled", "Cancelled", "Completed"});
+    private final JComboBox<String> disciplineFilter = new JComboBox<>();
+    private final JComboBox<ComboItem> dateFilter = new JComboBox<>();
+    private final JTextArea details = new JTextArea();
 
     public InstructorScheduleDialog(JFrame owner, InstructorService service) {
         super(owner, "Manage Class Schedules", true);
         this.service = service;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-        setSize(980, 560);
-        setMinimumSize(new Dimension(820, 460));
+        setSize(1120, 680);
+        setMinimumSize(new Dimension(900, 560));
         setLocationRelativeTo(owner);
         build();
         reload();
@@ -64,33 +69,56 @@ public final class InstructorScheduleDialog extends JDialog {
         JPanel top = new JPanel(new BorderLayout());
         top.setOpaque(false);
         top.add(UiTheme.createHeader("Class Schedules",
-                "Search, reschedule, complete or cancel your classes"),
+                "View and manage your schedules"),
                 BorderLayout.NORTH);
 
-        JPanel filters = new JPanel(new BorderLayout(8, 8));
+        JPanel filters = new JPanel(new GridLayout(2, 3, 8, 8));
         filters.setOpaque(false);
         UiTheme.styleField(search);
-        filters.add(search, BorderLayout.CENTER);
-        filters.add(statusFilter, BorderLayout.EAST);
-        top.add(filters, BorderLayout.SOUTH);
+        resultCount.setForeground(UiTheme.MUTED);
+        filters.add(UiTheme.createFieldLabel("Search schedules"));
+        filters.add(search);
+        filters.add(resultCount);
+        filters.add(disciplineFilter);
+        filters.add(dateFilter);
+        filters.add(statusFilter);
+        JPanel filterPanel = new JPanel(new BorderLayout(0, 8));
+        filterPanel.setOpaque(false);
+        filterPanel.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
+        filterPanel.add(filters, BorderLayout.CENTER);
+        top.add(filterPanel, BorderLayout.SOUTH);
         root.add(top, BorderLayout.NORTH);
         UiTheme.styleTable(table);
         table.setRowSorter(sorter);
         table.getColumnModel().removeColumn(
                 table.getColumnModel().getColumn(0));
-        root.add(new JScrollPane(table), BorderLayout.CENTER);
+        table.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
+        details.setEditable(false);
+        details.setLineWrap(true);
+        details.setWrapStyleWord(true);
+        details.setFont(UiTheme.SEGOU_UI);
+        details.setForeground(UiTheme.TEXT);
+        details.setBackground(UiTheme.CARD);
+        details.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
+        details.setText("Select a schedule to view its details.");
+        JPanel detailPanel = new JPanel(new BorderLayout());
+        detailPanel.setBorder(BorderFactory.createTitledBorder("Schedule details"));
+        detailPanel.add(new JScrollPane(details), BorderLayout.CENTER);
+        javax.swing.JSplitPane split = new javax.swing.JSplitPane(
+                javax.swing.JSplitPane.VERTICAL_SPLIT,
+                new JScrollPane(table), detailPanel);
+        split.setResizeWeight(0.72);
+        root.add(split, BorderLayout.CENTER);
 
         JPanel actions = new JPanel();
         actions.setOpaque(false);
-        javax.swing.JButton add = UiTheme.createButton("Add Schedule", UiTheme.PRIMARY);
-        javax.swing.JButton edit = UiTheme.createButton("Edit / Reschedule", UiTheme.PRIMARY);
-        javax.swing.JButton complete = UiTheme.createButton("Mark Completed", UiTheme.SUCCESS);
-        javax.swing.JButton cancel = UiTheme.createButton("Cancel Schedule", UiTheme.DANGER);
-        javax.swing.JButton close = UiTheme.createButton("Close", UiTheme.MUTED);
-        actions.add(add);
+        javax.swing.JButton edit = UiTheme.createUpdateButton("Update / Reschedule");
+        javax.swing.JButton cancel = UiTheme.createDangerButton("Cancel Schedule");
+        javax.swing.JButton clear = UiTheme.createSecondaryButton("Clear Selection");
+        javax.swing.JButton close = UiTheme.createSecondaryButton("Back");
         actions.add(edit);
-        actions.add(complete);
         actions.add(cancel);
+        actions.add(clear);
         actions.add(close);
         root.add(actions, BorderLayout.SOUTH);
         setContentPane(root);
@@ -103,60 +131,65 @@ public final class InstructorScheduleDialog extends JDialog {
             @Override
             public void changedUpdate(javax.swing.event.DocumentEvent event) { filter(); }
         });
+        populateFilterOptions();
         statusFilter.addActionListener(event -> filter());
-        add.addActionListener(event -> {
-            if (showEditor(null)) {
-                reload();
-            }
-        });
+        disciplineFilter.addActionListener(event -> filter());
+        dateFilter.addActionListener(event -> filter());
         edit.addActionListener(event -> {
             ClassSchedule selected = selectedSchedule();
             if (selected == null) {
                 warn("Select a schedule first.");
-            } else if (showEditor(selected)) {
+            } else if (confirmActiveBookingImpact(selected, "modify")
+                    && showEditor(selected)) {
                 reload();
             }
         });
-        complete.addActionListener(event -> updateStatus(ClassSchedule.COMPLETED));
         cancel.addActionListener(event -> {
             ClassSchedule selected = selectedSchedule();
             if (selected != null && JOptionPane.showConfirmDialog(this,
-                    "Cancel " + selected.getClassId() + " - "
-                            + selected.getClassName() + "?",
+                    cancellationPrompt(selected),
                     "Confirm Cancellation", JOptionPane.YES_NO_OPTION)
                     == JOptionPane.YES_OPTION) {
-                updateStatus(ClassSchedule.CANCELLED);
+                updateStatus();
             }
         });
+        clear.addActionListener(event -> {
+            table.clearSelection();
+            details.setText("Select a schedule to view its details.");
+        });
         close.addActionListener(event -> dispose());
+        table.getSelectionModel().addListSelectionListener(event -> {
+            if (!event.getValueIsAdjusting()) {
+                updateDetails();
+            }
+        });
     }
 
     private boolean showEditor(ClassSchedule existing) {
+        JComboBox<String> discipline = new JComboBox<>(
+                ClassCatalogue.getDisciplines().toArray(new String[0]));
+        discipline.setSelectedItem(ClassCatalogue.getDiscipline(
+                existing.getClassName()));
         JComboBox<String> className = new JComboBox<>(
-                ClassCatalogue.getClassNames().toArray(new String[0]));
+                ClassCatalogue.getClassNames(
+                        (String) discipline.getSelectedItem()).toArray(new String[0]));
         JComboBox<ComboItem> date = new JComboBox<>();
         JComboBox<LocalTime> time = new JComboBox<>();
         JComboBox<Integer> duration = new JComboBox<>(
                 new Integer[]{30, 60, 90, 120});
-        duration.setSelectedItem(existing == null ? 60
-                : existing.getDurationMinutes());
+        duration.setSelectedItem(existing.getDurationMinutes());
         JTextField id = new JTextField();
+        JTextField capacity = new JTextField(
+                Integer.toString(existing.getCapacity()));
+        JTextField location = new JTextField(existing.getLocation());
         id.setEditable(false);
         UiTheme.styleField(id);
-        if (existing == null) {
-            try {
-                id.setText(IdGenerator.nextId("CLS"));
-            } catch (IllegalStateException ex) {
-                warn("Could not generate a class ID: " + ex.getMessage());
-                return false;
-            }
-        } else {
-            id.setText(existing.getClassId());
-            className.setSelectedItem(existing.getClassName());
-            duration.setSelectedItem(existing.getDurationMinutes());
-        }
-        if (existing != null && (existing.getDate().isBefore(LocalDate.now())
-                || existing.getDate().isAfter(LocalDate.now().plusDays(7)))) {
+        UiTheme.styleField(capacity);
+        UiTheme.styleField(location);
+        id.setText(existing.getClassId());
+        className.setSelectedItem(existing.getClassName());
+        if (existing.getDate().isBefore(LocalDate.now())
+                || existing.getDate().isAfter(LocalDate.now().plusDays(7))) {
             warn("Only schedules within the next seven days can be changed.");
             return false;
         }
@@ -165,10 +198,8 @@ public final class InstructorScheduleDialog extends JDialog {
             date.addItem(new ComboItem(value.toString(),
                     DATE_LABEL.format(value) + " (" + value + ")"));
         }
-        if (existing != null) {
-            date.setSelectedIndex((int) java.time.temporal.ChronoUnit.DAYS
-                    .between(LocalDate.now(), existing.getDate()));
-        }
+        date.setSelectedIndex((int) java.time.temporal.ChronoUnit.DAYS
+                .between(LocalDate.now(), existing.getDate()));
 
         Runnable loadTimes = () -> {
             ComboItem selected = (ComboItem) date.getSelectedItem();
@@ -184,8 +215,7 @@ public final class InstructorScheduleDialog extends JDialog {
                 return;
             }
             for (LocalTime slot : service.getAvailableSlots(selectedDate,
-                    selectedClassName, selectedDuration,
-                    existing == null ? null : existing.getClassId())) {
+                    selectedClassName, selectedDuration, existing.getClassId())) {
                 time.addItem(slot);
             }
             if (old instanceof LocalTime) {
@@ -198,15 +228,23 @@ public final class InstructorScheduleDialog extends JDialog {
         date.addActionListener(event -> loadTimes.run());
         duration.addActionListener(event -> loadTimes.run());
         className.addActionListener(event -> loadTimes.run());
+        discipline.addActionListener(event -> {
+            className.removeAllItems();
+            for (String value : ClassCatalogue.getClassNames(
+                    (String) discipline.getSelectedItem())) {
+                className.addItem(value);
+            }
+            loadTimes.run();
+        });
         loadTimes.run();
-        if (existing != null) {
-            time.setSelectedItem(existing.getStartTime());
-        }
+        time.setSelectedItem(existing.getStartTime());
         JPanel form = new JPanel(new GridLayout(0, 2, 10, 8));
         form.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
         form.add(new JLabel("Generated class ID"));
         form.add(id);
-        form.add(new JLabel("Class catalogue"));
+        form.add(new JLabel("Discipline"));
+        form.add(discipline);
+        form.add(new JLabel("Class name"));
         form.add(className);
         form.add(new JLabel("Date"));
         form.add(date);
@@ -214,20 +252,18 @@ public final class InstructorScheduleDialog extends JDialog {
         form.add(time);
         form.add(new JLabel("Duration (minutes)"));
         form.add(duration);
+        form.add(new JLabel("Capacity"));
+        form.add(capacity);
+        form.add(new JLabel("Training room"));
+        form.add(location);
         form.add(new JLabel("Instructor"));
         DropdownService lookups = new DropdownService();
-        form.add(new JLabel(service.getInstructorId().isEmpty()
-                ? "Signed-in instructor"
-                : lookups.getInstructorName(service.getInstructorId())));
-        form.add(new JLabel("Specialization"));
-        form.add(new JLabel(service.getInstructorId().isEmpty()
-                ? "Not specified"
-                : lookups.getInstructorSpecialisation(
-                        service.getInstructorId())));
+        form.add(new JLabel(lookups.getInstructorName(service.getInstructorId())
+                + " (" + service.getInstructorId() + ")"));
 
         while (true) {
             int result = JOptionPane.showConfirmDialog(this, form,
-                    existing == null ? "Create Schedule" : "Update / Reschedule",
+                    "Update / Reschedule Schedule",
                     JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
             if (result != JOptionPane.OK_OPTION) {
                 return false;
@@ -239,36 +275,36 @@ public final class InstructorScheduleDialog extends JDialog {
                 return false;
             }
             LocalDate selectedDay = LocalDate.parse(selectedDate.getId());
-            boolean saved = existing == null
-                    ? service.createSchedule(id.getText(),
-                            (String) className.getSelectedItem(), selectedDay,
-                            selectedTime, (Integer) duration.getSelectedItem())
-                    : service.updateSchedule(existing.getClassId(),
-                            (String) className.getSelectedItem(), selectedDay,
-                            selectedTime, (Integer) duration.getSelectedItem());
+            int selectedCapacity;
+            try {
+                selectedCapacity = Integer.parseInt(capacity.getText().trim());
+            } catch (NumberFormatException ex) {
+                warn("Capacity must be a positive whole number.");
+                continue;
+            }
+            if (selectedCapacity <= 0 || location.getText().trim().isEmpty()
+                    || location.getText().contains(",")) {
+                warn("Enter a positive capacity and a valid training room.");
+                continue;
+            }
+            boolean saved = service.updateSchedule(existing.getClassId(),
+                    (String) className.getSelectedItem(), selectedDay,
+                    selectedTime, (Integer) duration.getSelectedItem(),
+                    selectedCapacity, location.getText().trim());
             if (saved) {
                 return true;
             }
             warn("Schedule is invalid, overlaps another class, or changed while editing.");
-            if (existing == null) {
-                try {
-                    id.setText(IdGenerator.nextId("CLS"));
-                } catch (IllegalStateException ex) {
-                    return false;
-                }
-            }
         }
     }
 
-    private void updateStatus(String status) {
+    private void updateStatus() {
         ClassSchedule selected = selectedSchedule();
         if (selected == null) {
             warn("Select a schedule first.");
             return;
         }
-        boolean updated = ClassSchedule.COMPLETED.equals(status)
-                ? service.completeSchedule(selected.getClassId())
-                : service.cancelSchedule(selected.getClassId());
+        boolean updated = service.cancelSchedule(selected.getClassId());
         if (!updated) {
             warn("Only your currently scheduled classes can be changed.");
         }
@@ -287,17 +323,56 @@ public final class InstructorScheduleDialog extends JDialog {
 
     private void reload() {
         tableModel.setRowCount(0);
-        List<ClassSchedule> schedules = service.searchSchedules("", "Scheduled");
+        List<ClassSchedule> schedules = service.listSchedules(
+                service.getInstructorId());
         DropdownService lookups = new DropdownService();
         for (ClassSchedule schedule : schedules) {
             tableModel.addRow(new Object[]{schedule.getClassId(),
-                schedule.getClassName(), schedule.getDate(),
-                schedule.getStartTime(), schedule.getEndTime(),
+                schedule.getClassName(),
+                ClassCatalogue.getDiscipline(schedule.getClassName()),
                 schedule.getInstructorId().isEmpty() ? "Not assigned"
                         : lookups.getInstructorName(schedule.getInstructorId()),
-                schedule.getStatus()});
+                schedule.getDate(), schedule.getStartTime(),
+                schedule.getEndTime(), schedule.getCapacity(),
+                schedule.getLocation(), schedule.getStatus()});
         }
+        populateFilterOptions();
         filter();
+    }
+
+    private void populateFilterOptions() {
+        String oldDiscipline = (String) disciplineFilter.getSelectedItem();
+        disciplineFilter.removeAllItems();
+        disciplineFilter.addItem("All disciplines");
+        for (String value : ClassCatalogue.getDisciplines()) {
+            disciplineFilter.addItem(value);
+        }
+        if (oldDiscipline != null) {
+            disciplineFilter.setSelectedItem(oldDiscipline);
+        }
+
+        String oldDate = dateFilter.getSelectedItem() instanceof ComboItem
+                ? ((ComboItem) dateFilter.getSelectedItem()).getId() : "";
+        dateFilter.removeAllItems();
+        dateFilter.addItem(new ComboItem("", "All dates"));
+        java.util.Set<LocalDate> dates = new java.util.TreeSet<>();
+        for (ClassSchedule schedule : service.listSchedules(
+                service.getInstructorId())) {
+            dates.add(schedule.getDate());
+        }
+        for (LocalDate day : dates) {
+            dateFilter.addItem(new ComboItem(day.toString(),
+                    DATE_LABEL.format(day)));
+        }
+        dateFilter.setSelectedIndex(0);
+        if (!oldDate.isEmpty()) {
+            for (int i = 1; i < dateFilter.getItemCount(); i++) {
+                if (oldDate.equals(dateFilter.getItemAt(i).getId())) {
+                    dateFilter.setSelectedIndex(i);
+                    break;
+                }
+            }
+        }
     }
 
     private void filter() {
@@ -309,9 +384,78 @@ public final class InstructorScheduleDialog extends JDialog {
         }
         String status = (String) statusFilter.getSelectedItem();
         if (status != null && !"All statuses".equals(status)) {
-            filters.add(RowFilter.regexFilter("^" + status + "$", 6));
+            filters.add(RowFilter.regexFilter("^"
+                    + java.util.regex.Pattern.quote(status) + "$", 9));
+        }
+        String discipline = (String) disciplineFilter.getSelectedItem();
+        if (discipline != null && !"All disciplines".equals(discipline)) {
+            filters.add(RowFilter.regexFilter("^"
+                    + java.util.regex.Pattern.quote(discipline) + "$", 2));
+        }
+        ComboItem selectedDate = (ComboItem) dateFilter.getSelectedItem();
+        if (selectedDate != null && !selectedDate.getId().isEmpty()) {
+            filters.add(RowFilter.regexFilter("^"
+                    + java.util.regex.Pattern.quote(selectedDate.getId()) + "$", 4));
         }
         sorter.setRowFilter(filters.isEmpty() ? null : RowFilter.andFilter(filters));
+        int matches = table.getRowCount();
+        resultCount.setText(matches == 0 ? "No matching records found"
+                : matches + " schedule" + (matches == 1 ? "" : "s"));
+        if (matches > 0) {
+            table.setRowSelectionInterval(0, 0);
+            table.scrollRectToVisible(table.getCellRect(0, 0, true));
+        } else {
+            table.clearSelection();
+            details.setText("No matching schedules.");
+        }
+    }
+
+    private void updateDetails() {
+        ClassSchedule selected = selectedSchedule();
+        if (selected == null) {
+            details.setText("Select a schedule to view its details.");
+            return;
+        }
+        DropdownService lookups = new DropdownService();
+        String instructor = selected.getInstructorId().isEmpty()
+                ? "Not assigned"
+                : lookups.getInstructorName(selected.getInstructorId());
+        details.setText("Class: " + selected.getClassName()
+                + "\nDiscipline: "
+                + ClassCatalogue.getDiscipline(selected.getClassName())
+                + "\nInstructor: " + instructor
+                + "\nDate: " + DATE_LABEL.format(selected.getDate())
+                + "\nTime: " + selected.getStartTime() + " - "
+                + selected.getEndTime()
+                + "\nDuration: " + selected.getDurationMinutes() + " minutes"
+                + "\nCapacity: " + selected.getCapacity()
+                + "\nLocation: " + selected.getLocation()
+                + "\nStatus: " + selected.getStatus());
+        details.setCaretPosition(0);
+    }
+
+    private boolean confirmActiveBookingImpact(ClassSchedule schedule,
+            String operation) {
+        int activeBookings = service.getActiveBookingCount(schedule.getClassId());
+        if (activeBookings == 0) {
+            return true;
+        }
+        return JOptionPane.showConfirmDialog(this,
+                "This schedule has " + activeBookings
+                        + " active booking(s). " + operation
+                        + " may affect enrolled students. Continue?",
+                "Active Bookings", JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION;
+    }
+
+    private String cancellationPrompt(ClassSchedule schedule) {
+        int activeBookings = service.getActiveBookingCount(schedule.getClassId());
+        return "Cancel " + schedule.getClassName() + " on "
+                + DATE_LABEL.format(schedule.getDate()) + "?\n"
+                + "This preserves the schedule as Cancelled."
+                + (activeBookings == 0 ? ""
+                        : "\n" + activeBookings
+                        + " active booking(s) will be affected.");
     }
 
     private void warn(String message) {

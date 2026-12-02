@@ -76,7 +76,8 @@ public final class WorkflowServicesTest {
         Files.writeString(data.resolve("users.txt"),
                 "S001,student,pw,Ada Student,Student\n"
                 + "S002,student2,pw,Bea Student,Student\n"
-                + "INS001,instructor,pw,Sam Instructor,Instructor\n",
+                + "INS001,instructor,pw,Sam Instructor,Instructor\n"
+                + "FAC001,facilities,pw,Lee Facilities,Facilities Officer\n",
                 StandardCharsets.UTF_8);
         LocalDate tomorrow = LocalDate.now().plusDays(1);
         LocalDate later = LocalDate.now().plusDays(2);
@@ -95,6 +96,12 @@ public final class WorkflowServicesTest {
                 && !studentBookings.get(0).toString().contains("S001")
                 && !studentBookings.get(0).toString().contains("INS001"),
                 "student booking labels show class details without raw IDs");
+        Files.writeString(data.resolve("ratings.txt"), "", StandardCharsets.UTF_8);
+        Files.writeString(data.resolve("attendance.txt"), "", StandardCharsets.UTF_8);
+        Files.writeString(data.resolve("issues.txt"), "", StandardCharsets.UTF_8);
+        Files.writeString(data.resolve("equipment.txt"), "", StandardCharsets.UTF_8);
+        Files.writeString(data.resolve("id-sequences.txt"), "CLS,0\nI,0\n",
+                StandardCharsets.UTF_8);
         List<ComboItem> eligibleRatings = new DropdownService()
                 .getEligibleRatingOptions("S001");
         assertEquals(1, eligibleRatings.size(),
@@ -103,13 +110,6 @@ public final class WorkflowServicesTest {
                 && eligibleRatings.get(0).toString().contains("Karate - Beginner")
                 && !eligibleRatings.get(0).toString().contains("INS001"),
                 "rating dropdown labels use instructor and class names");
-        Files.writeString(data.resolve("ratings.txt"), "", StandardCharsets.UTF_8);
-        Files.writeString(data.resolve("attendance.txt"), "", StandardCharsets.UTF_8);
-        Files.writeString(data.resolve("issues.txt"), "", StandardCharsets.UTF_8);
-        Files.writeString(data.resolve("equipment.txt"), "", StandardCharsets.UTF_8);
-        Files.writeString(data.resolve("id-sequences.txt"), "CLS,0\nI,0\n",
-                StandardCharsets.UTF_8);
-
         InstructorService schedules = new InstructorService("INS001");
         List<LocalTime> todaySlots = InstructorService.getAvailableSlots(LocalDate.now());
         LocalTime earliest = LocalTime.now().plusMinutes(30);
@@ -136,6 +136,21 @@ public final class WorkflowServicesTest {
         assertTrue(created.getClassId().matches("CLS\\d{3,}"),
                 "schedule IDs use generated CLS prefix");
         assertEquals(60, created.getDurationMinutes(), "default duration is 60 minutes");
+        assertEquals(20, created.getCapacity(),
+                "existing schedule creation defaults to a 20-person capacity");
+        assertEquals("Main Training Hall", created.getLocation(),
+                "existing schedule creation defaults to the main training hall");
+        assertEquals(1, schedules.getActiveBookingCount("C001"),
+                "active class bookings are counted for cancellation warnings");
+        String capacityScheduleId = IdGenerator.nextId("CLS");
+        assertTrue(schedules.createSchedule(capacityScheduleId, "Judo - Fundamentals",
+                later, LocalTime.of(17, 0), 60, 16, "Studio 2"),
+                "capacity and location can be persisted for a schedule");
+        ClassSchedule configured = schedules.getSchedule(capacityScheduleId);
+        assertEquals(16, configured.getCapacity(),
+                "custom capacity is retained");
+        assertEquals("Studio 2", configured.getLocation(),
+                "custom training room is retained");
         assertTrue(!schedules.createSchedule("Judo - Fundamentals",
                 tomorrow, LocalTime.of(19, 0)),
                 "overlapping schedules for an instructor are rejected");
@@ -152,6 +167,9 @@ public final class WorkflowServicesTest {
         assertEquals(ClassSchedule.CANCELLED,
                 schedules.getSchedule(created.getClassId()).getStatus(),
                 "cancelled history is retained");
+        assertTrue(new DropdownService().getFutureClassOptions().stream()
+                .noneMatch(item -> created.getClassId().equals(item.getId())),
+                "cancelled schedules do not appear in student booking choices");
         assertTrue(schedules.searchSchedules("", ClassSchedule.SCHEDULED).stream()
                 .noneMatch(row -> ClassSchedule.CANCELLED.equals(row.getStatus())),
                 "actionable schedule results omit cancelled history");
@@ -224,8 +242,31 @@ public final class WorkflowServicesTest {
                 "issues retain their requested priority");
         assertEquals("Facilities Officer", newIssue.getReportedBy(),
                 "issues retain their reporter");
-        assertEquals(1, facilities.getIssues(FacilityIssue.OPEN,
-                "Safety", "High", "mat").size(),
+        FacilityIssue updatedIssue = new FacilityIssue("I001", "", "Facilities Officer",
+                "Safety", "Loose mat seam repaired", "", "Dojo A", "Critical",
+                LocalDate.now(), FacilityIssue.RESOLVED, "FAC001",
+                "Replaced the mat", LocalDate.now());
+        assertTrue(facilities.updateIssue(updatedIssue),
+                "complete issue details can be edited and resolved");
+        assertEquals("Dojo A", facilities.getIssues(null, null).get(0).getLocation(),
+                "issue location is saved");
+        assertEquals("Critical", facilities.getIssues(null, null).get(0).getPriority(),
+                "issue priority is saved");
+        assertEquals("FAC001", facilities.getIssues(null, null).get(0).getAssignedTo(),
+                "assigned officers are persisted by their underlying ID");
+        assertTrue(!facilities.updateIssue(new FacilityIssue("I001", "",
+                "Facilities Officer", "Safety", "Loose mat seam repaired", "",
+                "Dojo A", "Critical", LocalDate.now(), FacilityIssue.RESOLVED,
+                "FAC999", "Replaced the mat", LocalDate.now())),
+                "issue cannot be assigned to an unknown facilities officer");
+        assertTrue(!facilities.updateIssue(new FacilityIssue("I001", "",
+                "Facilities Officer", "Safety", "Loose mat seam repaired", "",
+                "Dojo A", "Critical", LocalDate.now(), FacilityIssue.RESOLVED,
+                "", "Replaced the mat",
+                LocalDate.now().minusDays(1))),
+                "resolved date cannot precede reported date");
+        assertEquals(1, facilities.getIssues(FacilityIssue.RESOLVED,
+                "Safety", "Critical", "mat").size(),
                 "issue category, priority and text filters work together");
         assertTrue(facilities.updateIssueStatus("I001", FacilityIssue.IN_PROGRESS,
                 "", null), "issue can move to In Progress");
@@ -274,11 +315,20 @@ public final class WorkflowServicesTest {
                 StandardCharsets.UTF_8);
         new DataMigrationService().migrateLegacyFiles();
         List<String> migratedClasses = Files.readAllLines(data.resolve("classes.txt"));
+        String[] migratedLegacyClass = migratedClasses.stream()
+                .filter(line -> line.startsWith("C009,"))
+                .findFirst().orElseThrow(AssertionError::new).split(",", -1);
+        assertEquals(9, migratedLegacyClass.length,
+                "legacy schedules migrate to the capacity and location schema");
+        assertEquals("20", migratedLegacyClass[7],
+                "legacy schedule capacity receives a safe default");
+        assertEquals("Main Training Hall", migratedLegacyClass[8],
+                "legacy schedule location receives a safe default");
         for (String discipline : Arrays.asList("Karate", "Judo",
                 "Taekwondo", "MMA", "Self-Defence")) {
             long upcoming = migratedClasses.stream().filter(line -> {
                 String[] fields = line.split(",", -1);
-                if (fields.length < 7 || !line.endsWith(",Scheduled")
+                if (fields.length < 7 || !"Scheduled".equals(fields[6])
                         || !fields[1].startsWith(discipline + " - ")) {
                     return false;
                 }
@@ -322,15 +372,36 @@ public final class WorkflowServicesTest {
         assertTrue(Files.readAllLines(data.resolve("attendance.txt")).stream()
                 .anyMatch(line -> line.matches("S\\d+,CLS\\d+,\\d{4}-\\d{2}-\\d{2},(Present|Late),.*")),
                 "migration seeds class-linked demo attendance");
-        assertTrue(Files.readAllLines(data.resolve("issues.txt")).stream()
-                .anyMatch(line -> line.equals(
-                        "I009,Old issue,General,Medium,Legacy,,,Open,,")
-                        || line.startsWith("I009,Old issue,General,Medium,Legacy,,,Open,")),
-                "migration preserves issue text and adds issue metadata");
+        List<String> migratedIssues = Files.readAllLines(data.resolve("issues.txt"));
+        String[] migratedLegacyIssue = migratedIssues.stream()
+                .filter(line -> line.startsWith("I009,"))
+                .findFirst().orElseThrow(AssertionError::new).split(",", -1);
+        assertEquals(13, migratedLegacyIssue.length,
+                "legacy issues migrate to the complete 13-field schema");
+        assertEquals("Legacy", migratedLegacyIssue[2],
+                "legacy reporter information receives a safe default");
+        assertEquals("Other", migratedLegacyIssue[3],
+                "legacy category receives a safe default");
+        assertEquals("Old issue", migratedLegacyIssue[4],
+                "migration preserves legacy issue description");
+        assertEquals("Not specified", migratedLegacyIssue[6],
+                "legacy issue location receives a safe default");
+        assertEquals("Medium", migratedLegacyIssue[7],
+                "legacy issue priority receives a safe default");
+        assertEquals("Open", migratedLegacyIssue[9],
+                "legacy issue status receives a safe default");
         int classCount = Files.readAllLines(data.resolve("classes.txt")).size();
         int bookingCount = Files.readAllLines(data.resolve("bookings.txt")).size();
         int ratingCount = Files.readAllLines(data.resolve("ratings.txt")).size();
         int attendanceCount = Files.readAllLines(data.resolve("attendance.txt")).size();
+        List<String> classesAfterMigration = Files.readAllLines(
+                data.resolve("classes.txt"));
+        List<String> bookingsAfterMigration = Files.readAllLines(
+                data.resolve("bookings.txt"));
+        List<String> ratingsAfterMigration = Files.readAllLines(
+                data.resolve("ratings.txt"));
+        List<String> attendanceAfterMigration = Files.readAllLines(
+                data.resolve("attendance.txt"));
         new DataMigrationService().migrateLegacyFiles();
         assertEquals(classCount, Files.readAllLines(data.resolve("classes.txt")).size(),
                 "re-running migration does not duplicate schedules");
@@ -341,11 +412,24 @@ public final class WorkflowServicesTest {
         assertEquals(attendanceCount,
                 Files.readAllLines(data.resolve("attendance.txt")).size(),
                 "re-running migration does not duplicate attendance");
+        assertEquals(classesAfterMigration,
+                Files.readAllLines(data.resolve("classes.txt")),
+                "re-running migration does not rewrite schedule schema");
+        assertEquals(bookingsAfterMigration,
+                Files.readAllLines(data.resolve("bookings.txt")),
+                "re-running migration preserves bookings");
+        assertEquals(ratingsAfterMigration,
+                Files.readAllLines(data.resolve("ratings.txt")),
+                "re-running migration preserves ratings");
+        assertEquals(attendanceAfterMigration,
+                Files.readAllLines(data.resolve("attendance.txt")),
+                "re-running migration preserves attendance");
         assertEquals(originalUsers, Files.readString(data.resolve("users.txt"),
                 StandardCharsets.UTF_8), "migration does not modify user credentials");
         assertEquals(originalPayments, Files.readString(data.resolve("payments.txt"),
                 StandardCharsets.UTF_8), "migration does not modify payments");
-        assertTrue(Files.exists(data.resolve("backups")
+        Path backupDirectory = data.resolve("backups");
+        assertTrue(Files.exists(backupDirectory
                         .resolve("classes.txt.pre-migration.bak")),
                 "migration backup is available");
         assertTrue(hasBackupWithContents(backupDirectory, "classes.txt",

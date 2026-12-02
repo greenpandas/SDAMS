@@ -13,13 +13,16 @@ import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Scanner;
 import model.ClassSchedule;
 
 public class InstructorService {
 
     private static final Path CLASSES = Paths.get("data", "classes.txt");
+    private static final Path BOOKINGS = Paths.get("data", "bookings.txt");
     private static final LocalTime OPENING_TIME = LocalTime.of(7, 0);
     private static final LocalTime LAST_START_TIME = LocalTime.of(21, 30);
     private static final LocalTime CLOSING_TIME = LocalTime.of(22, 0);
@@ -48,7 +51,10 @@ public class InstructorService {
             if (!earliest.toLocalDate().equals(date)) {
                 return slots;
             }
-            first = ceilToSlot(earliest).toLocalTime();
+            LocalTime earliestSlot = ceilToSlot(earliest).toLocalTime();
+            if (earliestSlot.isAfter(first)) {
+                first = earliestSlot;
+            }
         }
         for (LocalTime slot = first; !slot.isAfter(LAST_START_TIME);
                 slot = slot.plusMinutes(30)) {
@@ -86,17 +92,27 @@ public class InstructorService {
 
     public boolean createSchedule(String classId, String className,
             LocalDate date, LocalTime time, int durationMinutes) {
+        return createSchedule(classId, className, date, time, durationMinutes,
+                20, "Main Training Hall");
+    }
+
+    public boolean createSchedule(String classId, String className,
+            LocalDate date, LocalTime time, int durationMinutes,
+            int capacity, String location) {
         if (instructorId.isEmpty() || classId == null
                 || !classId.matches("(?i)CLS\\d{3,}")
-                || !isValid(className, date, time, durationMinutes)) {
+                || !isValid(className, date, time, durationMinutes)
+                || capacity <= 0 || !validLocation(location)) {
             return false;
         }
         ClassSchedule candidate = new ClassSchedule(classId, className.trim(),
-                date, time, instructorId, durationMinutes,
+                date, time, instructorId, durationMinutes, capacity,
+                location.trim(),
                 ClassSchedule.SCHEDULED);
         if (find(classId) != null || overlaps(candidate, null)) {
             return false;
         }
+
         IdGenerator.commitId("CLS", classId);
         return append(candidate);
     }
@@ -131,13 +147,23 @@ public class InstructorService {
     public boolean updateSchedule(String classId, String className,
             LocalDate date, LocalTime time, int durationMinutes) {
         ClassSchedule existing = find(classId);
+        return existing != null && updateSchedule(classId, className, date, time,
+                durationMinutes, existing.getCapacity(), existing.getLocation());
+    }
+
+    public boolean updateSchedule(String classId, String className,
+            LocalDate date, LocalTime time, int durationMinutes,
+            int capacity, String location) {
+        ClassSchedule existing = find(classId);
         if (existing == null || !existing.getInstructorId().equalsIgnoreCase(instructorId)
                 || !ClassSchedule.SCHEDULED.equals(existing.getStatus())
-                || !isValid(className, date, time, durationMinutes)) {
+                || !isValid(className, date, time, durationMinutes)
+                || capacity <= 0 || !validLocation(location)) {
             return false;
         }
         ClassSchedule updated = new ClassSchedule(existing.getClassId(),
                 className.trim(), date, time, instructorId, durationMinutes,
+                capacity, location.trim(),
                 existing.getStatus());
         if (overlaps(updated, existing.getClassId())) {
             return false;
@@ -188,6 +214,32 @@ public class InstructorService {
         return find(classId);
     }
 
+    public int getActiveBookingCount(String classId) {
+        if (classId == null || classId.trim().isEmpty()) {
+            return 0;
+        }
+        Map<String, String> latestStatusByStudent = new LinkedHashMap<>();
+        try {
+            for (String line : Files.readAllLines(BOOKINGS, StandardCharsets.UTF_8)) {
+                String[] fields = line.split(",", -1);
+                if (fields.length >= 3
+                        && fields[1].trim().equalsIgnoreCase(classId.trim())) {
+                    latestStatusByStudent.put(fields[0].trim(),
+                            fields[2].trim());
+                }
+            }
+        } catch (IOException ex) {
+            throw new IllegalStateException("Could not read class bookings.", ex);
+        }
+        int count = 0;
+        for (String status : latestStatusByStudent.values()) {
+            if ("Booked".equalsIgnoreCase(status)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     public boolean isValid(String className, LocalDate date, LocalTime time,
             int durationMinutes) {
         if (className == null || className.trim().isEmpty()
@@ -209,6 +261,12 @@ public class InstructorService {
                         roundUpToSlot(LocalDateTime.now().plusMinutes(30)));
     }
 
+    private boolean validLocation(String location) {
+        return location != null && !location.trim().isEmpty()
+                && !location.contains(",") && !location.contains("\n")
+                && !location.contains("\r");
+    }
+
     private static LocalDateTime roundUpToSlot(LocalDateTime value) {
         return ceilToSlot(value);
     }
@@ -228,7 +286,8 @@ public class InstructorService {
         }
         ClassSchedule changed = new ClassSchedule(existing.getClassId(),
                 existing.getClassName(), existing.getDate(), existing.getStartTime(),
-                existing.getInstructorId(), existing.getDurationMinutes(), status);
+                existing.getInstructorId(), existing.getDurationMinutes(),
+                existing.getCapacity(), existing.getLocation(), status);
         return replace(changed, existing.getClassId());
     }
 
@@ -322,6 +381,9 @@ public class InstructorService {
                             LocalTime.parse(fields[3].trim()),
                             fields.length > 4 ? fields[4].trim() : "",
                             fields.length > 5 ? Integer.parseInt(fields[5].trim()) : 60,
+                                fields.length > 7 ? Integer.parseInt(fields[7].trim()) : 20,
+                                fields.length > 8 && !fields[8].trim().isEmpty()
+                                        ? fields[8].trim() : "Main Training Hall",
                             fields.length > 6 && !fields[6].trim().isEmpty()
                                     ? fields[6].trim() : ClassSchedule.SCHEDULED));
                 } catch (DateTimeParseException | NumberFormatException ignored) {
