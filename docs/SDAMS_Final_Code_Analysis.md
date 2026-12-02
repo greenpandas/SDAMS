@@ -4,7 +4,7 @@
 **Module:** Object Oriented Development with Java<br>
 **Repository:** `greenpandas/SDAMS`<br>
 **Assessment snapshot:** 2 December 2026<br>
-**Verification boundary:** repository/source and text-data inspection. Java/Javac and Ant were unavailable; the application was not compiled or launched.
+**Verification boundary:** source and text-data inspection, successful `ant clean jar`, and a login-window startup smoke check using a checksum-verified portable JDK 26/Ant 1.10.18. Role-specific workflows were not tested.
 
 > This is a source-based code analysis, not a certification that the complete assignment rubric passes. All runtime-dependent claims are marked partial or not run.
 
@@ -14,13 +14,13 @@ SDAMS is a Java Swing desktop prototype built as a NetBeans-compatible Ant proje
 
 The audit found a useful coursework foundation but substantial rubric gaps. Several domain models and `EquipmentService` are empty; class, booking, attendance, payment, rating, equipment, and issue files do not contain enough fields for the requested real-world rules. The role-specific screens have basic workflows but not the requested dropdown-driven class/session paths, schedule conflict checks, issue lifecycle, staff CRUD, inventory stock reporting, rescheduling, or report filters.
 
-The source changes made for this pass add the login success dialog, safer user/password editing, live table filtering, persistent generated IDs for several existing forms, exact single-payment deletion, and persistence-result handling on affected flows. These changes remain uncompiled and must be treated as partial pending a Java/Ant build and role-by-role GUI test.
+The source changes made for this pass add the login success dialog, safer user/password editing, live table filtering, persistent generated IDs for several existing forms, exact single-payment deletion, and persistence-result handling on affected flows. The full project compiles, and the configured JAR opens the login window; modified role workflows remain partial pending role-by-role GUI tests.
 
 ## 2. Scope and verification method
 
 Inspected the project tree, `README.md`, `build.xml`, NetBeans project properties/XML, all Java source files, available Swing `.form` metadata, all `data/*.txt` files, and the existing Markdown review documents. The repository has no checked-in Java test source directory in the inspected tree. The Word documentation file and hierarchy PNG exist; the image and Word binary were not used as source-of-truth evidence.
 
-Performed read-only checks of record counts and selected foreign-key references. The Ant command was attempted and failed because `ant` was not found. `java` and `javac` were also not found. No application role, form, or write workflow could be exercised.
+Performed read-only checks of record counts and selected foreign-key references. A checksum-verified portable JDK 26.0.2+101 and Ant 1.10.18 were downloaded to a temporary directory. `ant clean jar` succeeded, compiling 44 source files; launching the JAR opened `SDAMS - Login`. No credentials, role dashboard, form, or write workflow was exercised.
 
 ## 3. Build and runtime environment
 
@@ -32,11 +32,11 @@ Performed read-only checks of record counts and selected foreign-key references.
 | Configured main class | `gui.LoginForm` |
 | Source/target setting | Java 26 (`javac.source`, `javac.target`) |
 | Run commands in README | `ant clean jar`, then `ant run` |
-| Actual build result | Blocked: `ant` executable unavailable |
-| Runtime result | Blocked: `java` and `javac` unavailable |
-| GUI/screenshot result | Not run |
+| Actual build result | Passed: `ant clean jar` compiled 44 sources and created `dist/SDAMS.jar` |
+| Runtime result | Passed: configured JAR opened the `SDAMS - Login` window |
+| GUI/screenshot result | Login startup smoke check passed; role workflows and screenshots not run |
 
-The build command was attempted from the repository root. No JAR build or runtime result is claimed.
+The build command was run from the repository root. The temporary portable toolchain was not added to the system PATH.
 
 ## 4. Complete project structure
 
@@ -204,7 +204,7 @@ Equipment can be added and viewed, with a generated ID. The current two-column r
 
 ## 10. Workflow, selection, search, and validation analysis
 
-`FileTableForm` already used a `TableRowSorter`, a `DocumentListener`, and `Pattern.quote`. This pass added first-result selection/scrolling and an empty-result label, and surfaced read errors in the count area. Student/administrator CRUD, staff, and payment tables gained live sorting/filtering with literal case-insensitive matching. These GUI paths remain uncompiled and untested.
+`FileTableForm` already used a `TableRowSorter`, a `DocumentListener`, and `Pattern.quote`. This pass added first-result selection/scrolling and an empty-result label, and surfaced read errors in the count area. Student/administrator CRUD, staff, and payment tables gained live sorting/filtering with literal case-insensitive matching. The project compiles, but these GUI interactions remain untested.
 
 Selection dropdowns are not implemented for booking, cancellation, rating, attendance, or payment foreign keys. Most user choices remain manually entered identifiers.
 
@@ -233,7 +233,16 @@ Passwords are plaintext in `users.txt`. GUI account tables do not include passwo
 
 ## 13. Requirement traceability and tests
 
-`REQUIREMENT_TRACEABILITY.md` maps each major rubric area and screenshot evidence requirement to a source status. `TEST_RESULTS.md` records read-only dataset checks and blocked/not-run build and GUI cases. No build, JUnit, or manual GUI test is reported as passed.
+`REQUIREMENT_TRACEABILITY.md` maps each major rubric area and screenshot evidence requirement to a source status. `TEST_RESULTS.md` records read-only dataset checks, the successful build and startup smoke check, and role workflows that remain not run.
+
+| Test | Result | Actual outcome |
+|---|---|---|
+| `ant clean jar` | Pass | 44 Java source files compiled and `dist/SDAMS.jar` was created |
+| Configured JAR startup | Pass | A visible `SDAMS - Login` window opened |
+| ID generator edge cases | Pass | Generated `STU004`, then `STU005` after record deletion; malformed suffix/ledger entries were ignored and invalid prefix rejected |
+| Checked data references | Pass | No broken references in bookings, attendance, payments, or ratings |
+| Future demo classes | Fail | Only two class sessions were future-dated at the review timestamp; target is six or more |
+| Role-specific GUI workflows and screenshots | Not Run | No role credentials were entered and no screenshots were captured |
 
 ## 14. Additional source-level improvements
 

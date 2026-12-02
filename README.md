@@ -164,7 +164,7 @@ Authentication remains a demo text-file login suitable for a university desktop 
 
 ## Testing Coverage
 
-The Ant build and GUI role workflows were not executable in the current environment because Java and Ant are unavailable on PATH. The detailed not-run cases and source checks are in `TEST_RESULTS.md`. Recommended GUI evidence:
+The Ant build passed with a temporary, checksum-verified JDK 26 and Ant 1.10.18, and the built JAR opened the login window. Role-specific GUI workflows have not been tested; see `TEST_RESULTS.md` for exact results and `SCREENSHOT_CHECKLIST.md` for recommended evidence:
 
 - Login with every role and confirm role routing.
 - CRUD a temporary student and administrator record.

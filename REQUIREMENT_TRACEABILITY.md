@@ -1,6 +1,6 @@
 # Requirement Traceability
 
-**Review date:** 2 December 2026. All implementation claims are source observations. Runtime evidence is unavailable because Java/Javac and Ant are not installed.
+**Review date:** 2 December 2026. Source claims were checked against the repository. A checksum-verified portable JDK 26/Ant 1.10.18 completed `ant clean jar`, and the configured JAR opened the login window; role-specific runtime evidence is unavailable.
 
 | ID | Requirement group | Status | Source evidence / gap |
 |---|---|---|---|
@@ -43,9 +43,9 @@
 | DI-03 | File read errors surfaced instead of empty success | Partial | `FileTableForm` labels read errors; several services still return empty lists on read failure |
 | DI-04 | Input cannot corrupt CSV records | Partial | Student/admin services reject delimiters; other legacy writers are inconsistent |
 | DI-05 | Stable paths when launched outside project root | Not implemented | File access still uses relative `data/...` paths |
-| VE-01 | Full Ant build and launch | Blocked | `ant`, `java`, and `javac` not available |
-| VE-02 | Positive/negative GUI tests for every role | Blocked | GUI could not be launched |
-| VE-03 | Runtime screenshots and output evidence | Blocked | No screenshots captured; checklist is recommendations only |
+| VE-01 | Full Ant build and application startup | Implemented | `ant clean jar` compiled 44 source files; `java -jar dist/SDAMS.jar` opened `SDAMS - Login` |
+| VE-02 | Positive/negative GUI tests for every role | Partial | Only login-window startup was smoke-tested; credential and role workflows were not exercised |
+| VE-03 | Runtime screenshots and output evidence | Partial | No screenshots captured; checklist remains recommendations only |
 | RP-01 | Status, traceability, tests, screenshot checklist, credentials, schema, changelog | Implemented | New Markdown files in repository root |
 | RP-02 | Complete source-based PDF and editable source | Partial | PDF and Markdown source supplied; runtime verification sections explicitly marked not run |
 

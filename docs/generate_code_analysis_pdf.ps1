@@ -161,7 +161,7 @@ hr { border: 0; border-top: 1px solid #cbd5e1; margin: 12pt 0; }
 <p>Object Oriented Development with Java</p>
 <p>Repository: greenpandas/SDAMS</p>
 <p>Assessment snapshot: 2 December 2026</p>
-<p>Verification: source and data inspection; Java/Ant build unavailable</p>
+<p>Verification: Ant build passed; login-window startup checked; role workflows not run</p>
 </section>
 $($html.ToString())
 </body>

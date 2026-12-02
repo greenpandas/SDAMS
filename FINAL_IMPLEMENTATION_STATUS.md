@@ -2,7 +2,7 @@
 
 **Assessment date:** 2 December 2026<br>
 **Repository:** `greenpandas/SDAMS`
-**Status basis:** source inspection and text-file checks only. The project was not compiled or launched because neither Java/Javac nor Ant is installed on PATH.
+**Status basis:** source inspection, text-file checks, a successful `ant clean jar`, and a login-window startup smoke check. The checksum-verified JDK 26 and Ant 1.10.18 were run from a temporary directory; role-specific workflows were not manually exercised.
 
 ## Status summary
 
@@ -20,7 +20,7 @@
 | Requirement | Status | Evidence / limitation |
 |---|---|---|
 | Role-based login and dashboard routing | Partial | `src/gui/LoginForm.java`, `src/service/UserService.java`; routing exists for six roles, but cannot be run here |
-| Successful login confirmation including name and role | Partial | Added in `LoginForm.authenticateAndOpenDashboard`; build and GUI verification blocked |
+| Successful login confirmation including name and role | Partial | Added in `LoginForm.authenticateAndOpenDashboard`; compiled, but the credential flow was not manually exercised |
 | Generic invalid-login message; keep form open; clear password only | Partial | Source behavior in `LoginForm`; unverified at runtime |
 | Prevent a second dashboard from one login attempt | Partial | Login action is guarded and disabled while authentication runs; unverified |
 | Logout action on each role dashboard | Partial | Present in all six dashboard classes; role flows unverified |
@@ -70,11 +70,11 @@
 | ID sequence ledger seeded from existing IDs | Partial | New `data/id-sequences.txt` added; first call scans known ID-bearing files and records the high-water mark |
 | Updated future demonstration schedule | Not implemented | Existing `classes.txt` has 20 entries, only two future at the assessment timestamp |
 | Data relation checks | Implemented | PowerShell audit found zero broken references for bookings, attendance, payments, or ratings |
-| Build via `ant clean jar` | Blocked | `ant` command is unavailable |
-| Compile with Javac and launch configured main class | Blocked | `java` and `javac` are unavailable |
-| GUI role tests and screenshot capture | Blocked | Application could not be launched; no screenshots are claimed |
+| Build via `ant clean jar` | Implemented | Build succeeded; Ant compiled 44 source files and created `dist/SDAMS.jar` |
+| Compile with Javac and launch configured main class | Implemented | The configured JAR launched successfully and opened `SDAMS - Login` |
+| GUI role tests and screenshot capture | Partial | Login-window startup was smoke-tested; role workflows and screenshots were not captured |
 | Requested PDF code-analysis report | Partial | Editable source and PDF generated; no app screenshots or runtime evidence included |
 
 ## Final limitation
 
-The deliverable is an audited, source-level improvement pass, not a fully verified completion of the requested rubric. The build/runtime blocker leaves every newly changed GUI workflow pending validation. The missing functionality listed above must not be presented as complete in a university submission.
+The deliverable is an audited improvement pass, not a fully verified completion of the requested rubric. The Ant build and login-window startup succeeded, but role-specific GUI workflows remain untested. The missing functionality listed above must not be presented as complete in a university submission.
