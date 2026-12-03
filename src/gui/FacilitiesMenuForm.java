@@ -38,11 +38,11 @@ public class FacilitiesMenuForm extends javax.swing.JFrame {
         navigation.setLayout(new BoxLayout(navigation, BoxLayout.Y_AXIS));
         navigation.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
 
-        javax.swing.JButton btnOverview = UiTheme.createNavigationButton("Overview");
-        javax.swing.JButton btnEquipment = UiTheme.createNavigationButton("Equipment");
-        javax.swing.JButton btnAddEquipment = UiTheme.createNavigationButton("Add Equipment");
-        javax.swing.JButton btnIssues = UiTheme.createNavigationButton("Facility Issues");
-        javax.swing.JButton btnLogout = UiTheme.createNavigationButton(
+        javax.swing.JButton btnOverview = UiTheme.createLargeNavigationButton("Overview");
+        javax.swing.JButton btnEquipment = UiTheme.createLargeNavigationButton("Equipment");
+        javax.swing.JButton btnAddEquipment = UiTheme.createLargeNavigationButton("Add Equipment");
+        javax.swing.JButton btnIssues = UiTheme.createLargeNavigationButton("Facility Issues");
+        javax.swing.JButton btnLogout = UiTheme.createLargeNavigationButton(
                 "Logout", UiTheme.DANGER);
         navigation.add(btnOverview);
         navigation.add(Box.createRigidArea(new Dimension(0, 4)));

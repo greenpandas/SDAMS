@@ -166,6 +166,11 @@ public final class FacilityIssueDialog extends JDialog {
         JButton create = UiTheme.createPrimaryButton("New Issue");
         JButton clear = UiTheme.createSecondaryButton("Clear");
         JButton close = UiTheme.createSecondaryButton("Close");
+        UiTheme.setActionButtonSize(create);
+        UiTheme.setActionButtonSize(save);
+        UiTheme.setActionButtonSize(delete);
+        UiTheme.setActionButtonSize(clear);
+        UiTheme.setActionButtonSize(close);
         actions.add(create);
         actions.add(save);
         actions.add(delete);
