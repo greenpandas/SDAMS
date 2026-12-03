@@ -394,6 +394,7 @@ public final class FacilityIssueDialog extends JDialog {
         resolvedDate.setText("");
         originalStatus = FacilityIssue.OPEN;
         save.setText("Create Issue");
+        UiTheme.setActionButtonSize(save);
         save.setEnabled(true);
         delete.setEnabled(false);
         setResolutionEnabled();
@@ -433,6 +434,7 @@ public final class FacilityIssueDialog extends JDialog {
                 ? "" : issue.getResolvedDate().toString());
         originalStatus = issue.getStatus();
         save.setText("Update Issue");
+        UiTheme.setActionButtonSize(save);
         save.setEnabled(true);
         delete.setEnabled(true);
         setResolutionEnabled();

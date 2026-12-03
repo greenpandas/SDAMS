@@ -70,6 +70,7 @@ public class AttendanceOfficerDashboard extends JFrame {
         navigation.add(btnRecordAttendance);
         navigation.add(Box.createRigidArea(new Dimension(0, 4)));
         navigation.add(btnViewAttendance);
+        UiTheme.fitSidebarToNavigation(sidebar, navigation);
         sidebar.add(navigation, BorderLayout.CENTER);
 
         JPanel logoutPanel = new JPanel(new BorderLayout());
