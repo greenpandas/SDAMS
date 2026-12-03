@@ -90,10 +90,23 @@ public final class UiTheme {
     public static JButton createLargeNavigationButton(String text,
             Color background) {
         JButton button = createNavigationButton(text, background);
+        button.setPreferredSize(null);
         Dimension preferred = button.getPreferredSize();
-        button.setPreferredSize(new Dimension(Math.max(preferred.width, 180), 50));
-        button.setMaximumSize(new Dimension(Integer.MAX_VALUE, 50));
+        Dimension labelSize = getButtonLabelSize(button);
+        Dimension size = new Dimension(Math.max(Math.max(preferred.width,
+                labelSize.width), 180), Math.max(Math.max(preferred.height,
+                labelSize.height), 50));
+        button.setPreferredSize(size);
+        button.setMaximumSize(new Dimension(Integer.MAX_VALUE, size.height));
         return button;
+    }
+
+    public static void fitSidebarToNavigation(JPanel sidebar, JPanel navigation) {
+        Dimension sidebarSize = sidebar.getPreferredSize();
+        Dimension navigationSize = navigation.getPreferredSize();
+        sidebar.setPreferredSize(new Dimension(
+                Math.max(sidebarSize.width, navigationSize.width),
+                sidebarSize.height));
     }
 
     public static JButton createNavigationButton(String text, Color background) {
@@ -106,8 +119,21 @@ public final class UiTheme {
     }
 
     public static void setActionButtonSize(JButton button) {
+        button.setPreferredSize(null);
         Dimension preferred = button.getPreferredSize();
-        button.setPreferredSize(new Dimension(Math.max(preferred.width, 140), 48));
+        Dimension labelSize = getButtonLabelSize(button);
+        button.setPreferredSize(new Dimension(Math.max(Math.max(preferred.width,
+                labelSize.width), 140), Math.max(labelSize.height, 48)));
+    }
+
+    private static Dimension getButtonLabelSize(JButton button) {
+        java.awt.Insets insets = button.getInsets();
+        java.awt.Insets margin = button.getMargin();
+        java.awt.FontMetrics metrics = button.getFontMetrics(button.getFont());
+        return new Dimension(metrics.stringWidth(button.getText())
+                + insets.left + insets.right + margin.left + margin.right + 8,
+                metrics.getHeight() + insets.top + insets.bottom
+                        + margin.top + margin.bottom);
     }
 
     private static void configureButton(JButton button, Color background,

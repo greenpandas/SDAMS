@@ -174,6 +174,18 @@ public final class ManagementFormBehaviorTest {
         try {
             assertLargeNavigationButton(button(attendance, "View Attendance"),
                     "View Attendance navigation");
+            assertLargeNavigationButton(button(attendance, "Record Attendance"),
+                    "Record Attendance navigation");
+            assertTrue(button(attendance, "Record Attendance")
+                            .getPreferredSize().width
+                            > button(attendance, "Overview").getPreferredSize().width,
+                    "attendance navigation width scales with its longer label");
+            Container attendanceNavigation =
+                    button(attendance, "Record Attendance").getParent();
+            Container attendanceSidebar = attendanceNavigation.getParent();
+            assertTrue(attendanceSidebar.getPreferredSize().width
+                            >= attendanceNavigation.getPreferredSize().width,
+                    "attendance sidebar expands to fit its navigation labels");
             assertLargeNavigationButton(button(facilities, "Facility Issues"),
                     "Facility Issues navigation");
             assertLargeActionButton(button(issues, "New Issue"), "New Issue");
@@ -197,12 +209,29 @@ public final class ManagementFormBehaviorTest {
         assertTrue(button.getPreferredSize().width >= 180
                         && button.getPreferredSize().height >= 50,
                 label + " has room for its full label");
+        int textWidth = button.getFontMetrics(button.getFont())
+                .stringWidth(button.getText());
+        java.awt.Insets insets = button.getInsets();
+        java.awt.Insets margin = button.getMargin();
+        assertTrue(button.getPreferredSize().width >= textWidth
+                        + insets.left + insets.right + margin.left + margin.right,
+                label + " preferred width includes its text and padding: preferred="
+                        + button.getPreferredSize().width + ", required="
+                        + (textWidth + insets.left + insets.right
+                                + margin.left + margin.right));
     }
 
     private static void assertLargeActionButton(JButton button, String label) {
         assertTrue(button.getPreferredSize().width >= 140
                         && button.getPreferredSize().height >= 48,
                 label + " has room for its full label");
+        int textWidth = button.getFontMetrics(button.getFont())
+                .stringWidth(button.getText());
+        java.awt.Insets insets = button.getInsets();
+        java.awt.Insets margin = button.getMargin();
+        assertTrue(button.getPreferredSize().width >= textWidth
+                        + insets.left + insets.right + margin.left + margin.right,
+                label + " preferred width includes its text and padding");
     }
 
     private static void testLegacyFacilityIssues()
