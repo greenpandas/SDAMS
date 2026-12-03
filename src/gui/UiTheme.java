@@ -83,6 +83,19 @@ public final class UiTheme {
         return createNavigationButton(text, SIDEBAR);
     }
 
+    public static JButton createLargeNavigationButton(String text) {
+        return createLargeNavigationButton(text, SIDEBAR);
+    }
+
+    public static JButton createLargeNavigationButton(String text,
+            Color background) {
+        JButton button = createNavigationButton(text, background);
+        Dimension preferred = button.getPreferredSize();
+        button.setPreferredSize(new Dimension(Math.max(preferred.width, 180), 50));
+        button.setMaximumSize(new Dimension(Integer.MAX_VALUE, 50));
+        return button;
+    }
+
     public static JButton createNavigationButton(String text, Color background) {
         JButton button = new JButton(text);
         configureButton(button, background, background.equals(SIDEBAR));
@@ -90,6 +103,11 @@ public final class UiTheme {
         button.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
         button.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
         return button;
+    }
+
+    public static void setActionButtonSize(JButton button) {
+        Dimension preferred = button.getPreferredSize();
+        button.setPreferredSize(new Dimension(Math.max(preferred.width, 140), 48));
     }
 
     private static void configureButton(JButton button, Color background,

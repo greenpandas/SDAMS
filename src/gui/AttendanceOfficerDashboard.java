@@ -56,10 +56,10 @@ public class AttendanceOfficerDashboard extends JFrame {
         // ----- Sidebar with the three buttons -----
         JPanel sidebar = UiTheme.createSidebar("Attendance Officer");
 
-        JButton btnOverview = UiTheme.createNavigationButton("Overview");
-        btnRecordAttendance = UiTheme.createNavigationButton("Record Attendance");
-        btnViewAttendance = UiTheme.createNavigationButton("View Attendance");
-        btnLogout = UiTheme.createNavigationButton("Logout", UiTheme.DANGER);
+        JButton btnOverview = UiTheme.createLargeNavigationButton("Overview");
+        btnRecordAttendance = UiTheme.createLargeNavigationButton("Record Attendance");
+        btnViewAttendance = UiTheme.createLargeNavigationButton("View Attendance");
+        btnLogout = UiTheme.createLargeNavigationButton("Logout", UiTheme.DANGER);
 
         JPanel navigation = new JPanel();
         navigation.setOpaque(false);

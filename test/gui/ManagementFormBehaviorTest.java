@@ -39,6 +39,7 @@ public final class ManagementFormBehaviorTest {
                 testScheduleForms();
                 testLegacyFacilityIssues();
                 testButtonStates();
+                testOfficerButtonSizes();
             } catch (Exception ex) {
                 throw new AssertionError(ex);
             }
@@ -161,6 +162,47 @@ public final class ManagementFormBehaviorTest {
         for (java.awt.event.FocusListener listener : primary.getFocusListeners()) {
             listener.focusLost(focusLost);
         }
+    }
+
+    private static void testOfficerButtonSizes()
+            throws ReflectiveOperationException {
+        AttendanceOfficerDashboard attendance = new AttendanceOfficerDashboard();
+        FacilitiesMenuForm facilities = new FacilitiesMenuForm();
+        FacilityIssueDialog issues = new FacilityIssueDialog(null);
+        AttendanceTableDialog attendanceRecords =
+                new AttendanceTableDialog(null, null, false);
+        try {
+            assertLargeNavigationButton(button(attendance, "View Attendance"),
+                    "View Attendance navigation");
+            assertLargeNavigationButton(button(facilities, "Facility Issues"),
+                    "Facility Issues navigation");
+            assertLargeActionButton(button(issues, "New Issue"), "New Issue");
+            assertLargeActionButton(button(issues, "Update Issue"), "Update Issue");
+            assertLargeActionButton(button(issues, "Delete Issue"), "Delete Issue");
+            assertLargeActionButton(button(issues, "Clear"), "Clear");
+            assertLargeActionButton(button(issues, "Close"), "Close");
+            assertLargeActionButton(button(attendanceRecords, "Record Attendance"),
+                    "Record Attendance");
+            assertLargeActionButton(button(attendanceRecords, "Correct Selected"),
+                    "Correct Selected");
+        } finally {
+            attendance.dispose();
+            facilities.dispose();
+            issues.dispose();
+            attendanceRecords.dispose();
+        }
+    }
+
+    private static void assertLargeNavigationButton(JButton button, String label) {
+        assertTrue(button.getPreferredSize().width >= 180
+                        && button.getPreferredSize().height >= 50,
+                label + " has room for its full label");
+    }
+
+    private static void assertLargeActionButton(JButton button, String label) {
+        assertTrue(button.getPreferredSize().width >= 140
+                        && button.getPreferredSize().height >= 48,
+                label + " has room for its full label");
     }
 
     private static void testLegacyFacilityIssues()

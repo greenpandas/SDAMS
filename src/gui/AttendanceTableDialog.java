@@ -128,12 +128,15 @@ public final class AttendanceTableDialog extends JDialog {
                     "Record Attendance", UiTheme.SUCCESS);
             javax.swing.JButton correct = UiTheme.createButton(
                     "Correct Selected", UiTheme.PRIMARY);
+            UiTheme.setActionButtonSize(record);
+            UiTheme.setActionButtonSize(correct);
             actions.add(record);
             actions.add(correct);
             record.addActionListener(event -> recordAttendance());
             correct.addActionListener(event -> correctSelected());
         }
         javax.swing.JButton close = UiTheme.createButton("Close", UiTheme.MUTED);
+        UiTheme.setActionButtonSize(close);
         actions.add(close);
         close.addActionListener(event -> dispose());
         root.add(actions, BorderLayout.SOUTH);
