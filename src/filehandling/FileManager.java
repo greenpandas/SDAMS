@@ -2,54 +2,38 @@ package filehandling;
 
 import java.io.BufferedReader;
 import java.io.FileReader;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.List;
 import java.io.PrintWriter;
 
 import model.User;
+import service.DataPaths;
 
 public class FileManager {
 
     public ArrayList<User> readUsers() {
-        
-        
-     
         ArrayList<User> users = new ArrayList<>();
-
+        Path usersFile = DataPaths.file("users.txt");
         try {
-
-            BufferedReader br = new BufferedReader(
-                    new FileReader("data/users.txt"));
-
-            String line;
-
-            while ((line = br.readLine()) != null) {
-                
-                String[] data = line.split(",");
-                
-
-                User user = new User(
-                        data[0],
-                        data[1],
-                        data[2],
-                        data[3],
-                        data[4]
-                );
-
-                users.add(user);
+            List<String> rows = Files.readAllLines(usersFile,
+                    StandardCharsets.UTF_8);
+            for (int index = 0; index < rows.size(); index++) {
+                String[] data = rows.get(index).split(",", -1);
+                if (data.length != 5) {
+                    throw new IllegalStateException(
+                            "users.txt contains a malformed account on row "
+                            + (index + 1) + ".");
+                }
+                users.add(new User(data[0], data[1], data[2], data[3], data[4]));
             }
-
-            br.close();
-
-        } catch (Exception e) {
-
-            System.out.println("Error reading users file.");
-            e.printStackTrace();
+        } catch (IOException ex) {
+            throw new IllegalStateException("Could not read users.txt.", ex);
         }
-        
-        
-        
         return users;
-        
     }
     public boolean saveUser(String record) {
         return appendRecord("users.txt", record, "user");
@@ -69,7 +53,7 @@ public class FileManager {
         }
         try {
             service.AtomicFileWriter.replaceLines(
-                    java.nio.file.Paths.get("data", "users.txt"), records);
+                    DataPaths.file("users.txt"), records);
             return true;
         } catch (Exception ex) {
             System.err.println("Error updating users file.");
@@ -100,12 +84,12 @@ public class FileManager {
             return false;
         }
 
-        java.io.File source = new java.io.File("data/bookings.txt");
+        Path source = DataPaths.file("bookings.txt");
         ArrayList<String> updatedLines = new ArrayList<>();
         boolean updated = false;
 
         try (BufferedReader reader = new BufferedReader(
-                new java.io.FileReader(source))) {
+                new java.io.FileReader(source.toFile()))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 String[] data = line.split(",", -1);
@@ -130,7 +114,7 @@ public class FileManager {
 
         try {
             service.AtomicFileWriter.replaceLines(
-                    source.toPath(), updatedLines);
+                    source, updatedLines);
             return true;
         } catch (Exception ex) {
             System.err.println("Error updating booking file.");
@@ -190,7 +174,7 @@ public class FileManager {
         }
         try {
             service.AtomicFileWriter.appendLine(
-                    java.nio.file.Paths.get("data", fileName), record);
+                    DataPaths.file(fileName), record);
             return true;
         } catch (java.io.IOException ex) {
             System.err.println("Error saving " + kind + " record.");

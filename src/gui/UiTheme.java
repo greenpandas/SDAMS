@@ -7,6 +7,7 @@ import java.awt.Font;
 import java.awt.Insets;
 import java.io.BufferedReader;
 import java.io.FileReader;
+import service.DataPaths;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -360,7 +361,7 @@ public final class UiTheme {
     public static int countLines(String relativePath) {
         int count = 0;
         try (BufferedReader reader = new BufferedReader(
-                new FileReader(relativePath))) {
+                new FileReader(DataPaths.resolve(relativePath).toFile()))) {
             while (reader.readLine() != null) {
                 count++;
             }
@@ -391,7 +392,7 @@ public final class UiTheme {
         JTable table = new JTable(model);
         styleTable(table);
         try (BufferedReader reader = new BufferedReader(
-                new FileReader(relativePath))) {
+                new FileReader(DataPaths.resolve(relativePath).toFile()))) {
             String line;
             int added = 0;
             java.util.ArrayList<Object[]> rows = new java.util.ArrayList<>();
@@ -448,7 +449,7 @@ public final class UiTheme {
     public static double readPaymentRevenue(String relativePath) {
         double total = 0;
         try (BufferedReader reader = new BufferedReader(
-                new FileReader(relativePath))) {
+                new FileReader(DataPaths.resolve(relativePath).toFile()))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 String[] data = line.split(",");
@@ -468,7 +469,7 @@ public final class UiTheme {
     public static java.math.BigDecimal readPaymentRevenueExact(String relativePath) {
         java.math.BigDecimal total = java.math.BigDecimal.ZERO;
         try (BufferedReader reader = new BufferedReader(
-                new FileReader(relativePath))) {
+                new FileReader(DataPaths.resolve(relativePath).toFile()))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 String[] data = line.split(",");

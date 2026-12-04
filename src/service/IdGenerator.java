@@ -15,14 +15,13 @@ import java.util.Map;
 
 public final class IdGenerator {
 
-    private static final Path SEQUENCE_FILE =
-            Paths.get("data", "id-sequences.txt");
+    private static final Path SEQUENCE_FILE = DataPaths.file("id-sequences.txt");
     private static final Path[] RECORD_FILES = {
-        Paths.get("data", "users.txt"),
-        Paths.get("data", "classes.txt"),
-        Paths.get("data", "payments.txt"),
-        Paths.get("data", "equipment.txt"),
-        Paths.get("data", "issues.txt")
+        DataPaths.file("users.txt"),
+        DataPaths.file("classes.txt"),
+        DataPaths.file("payments.txt"),
+        DataPaths.file("equipment.txt"),
+        DataPaths.file("issues.txt")
     };
 
     private IdGenerator() {

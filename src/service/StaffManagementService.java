@@ -14,12 +14,12 @@ import model.User;
 
 public final class StaffManagementService {
 
-    private static final Path USERS_FILE = Paths.get("data", "users.txt");
+    private static final Path USERS_FILE = DataPaths.file("users.txt");
     private static final Path PROFILES_FILE =
-            Paths.get("data", "instructor-profiles.txt");
-    private static final Path CLASSES_FILE = Paths.get("data", "classes.txt");
-    private static final Path RATINGS_FILE = Paths.get("data", "ratings.txt");
-    private static final Path ISSUES_FILE = Paths.get("data", "issues.txt");
+            DataPaths.file("instructor-profiles.txt");
+    private static final Path CLASSES_FILE = DataPaths.file("classes.txt");
+    private static final Path RATINGS_FILE = DataPaths.file("ratings.txt");
+    private static final Path ISSUES_FILE = DataPaths.file("issues.txt");
     private static final List<String> STAFF_ROLES =
             Arrays.asList("Instructor", "Facilities Officer");
 

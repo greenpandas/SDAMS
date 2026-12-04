@@ -36,6 +36,7 @@ import service.PaymentService;
 import model.User;
 import service.StudentService;
 import service.BookingService;
+import service.DataPaths;
 import service.DropdownService;
 import service.RatingService;
 
@@ -276,7 +277,7 @@ public class StudentMenuForm extends javax.swing.JFrame {
             return 0;
         }
         try (BufferedReader reader = new BufferedReader(
-                new FileReader("data/bookings.txt"))) {
+                new FileReader(DataPaths.file("bookings.txt").toFile()))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 String[] data = line.split(",", -1);

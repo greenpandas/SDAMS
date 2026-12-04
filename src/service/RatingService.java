@@ -16,8 +16,8 @@ import model.User;
 
 public final class RatingService {
 
-    private static final Path FILE = Paths.get("data", "ratings.txt");
-    private static final Path USERS_FILE = Paths.get("data", "users.txt");
+    private static final Path FILE = DataPaths.file("ratings.txt");
+    private static final Path USERS_FILE = DataPaths.file("users.txt");
 
     @Deprecated
     public List<Rating> getRatings(String instructorId, String query) {

@@ -2,7 +2,6 @@ package service;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 
 public final class ApplicationBootstrap {
 
@@ -10,18 +9,21 @@ public final class ApplicationBootstrap {
     }
 
     public static void initialize(String[] args) {
-        Path dataDirectory = Paths.get("data").toAbsolutePath().normalize();
-        if (!Files.isDirectory(dataDirectory)
-                || !Files.isRegularFile(dataDirectory.resolve("users.txt"))) {
-            throw new IllegalStateException(
-                    "The application data directory or users.txt is missing: "
-                    + dataDirectory);
-        }
-
+        Path dataDirectory = DataPaths.dataDirectory();
         DataMigrationService migration = new DataMigrationService();
         migration.migrateLegacyFiles();
         if (hasSeedArgument(args)) {
             migration.seedDemoData();
+        }
+        Path usersFile = DataPaths.file("users.txt");
+        if (!Files.isDirectory(dataDirectory)
+                || !Files.isRegularFile(usersFile)) {
+            throw new IllegalStateException(
+                    "The application data directory or users.txt is missing: "
+                    + dataDirectory);
+        }
+        if (new filehandling.FileManager().readUsers().isEmpty()) {
+            throw new IllegalStateException("users.txt contains no accounts.");
         }
     }
 

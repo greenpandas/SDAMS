@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -23,12 +22,12 @@ import model.SessionContext;
 
 public final class DropdownService {
 
-    private static final Path USERS_FILE = Paths.get("data", "users.txt");
-    private static final Path CLASSES_FILE = Paths.get("data", "classes.txt");
-    private static final Path BOOKINGS_FILE = Paths.get("data", "bookings.txt");
-    private static final Path RATINGS_FILE = Paths.get("data", "ratings.txt");
+    private static final Path USERS_FILE = DataPaths.file("users.txt");
+    private static final Path CLASSES_FILE = DataPaths.file("classes.txt");
+    private static final Path BOOKINGS_FILE = DataPaths.file("bookings.txt");
+    private static final Path RATINGS_FILE = DataPaths.file("ratings.txt");
     private static final Path INSTRUCTOR_PROFILES_FILE =
-            Paths.get("data", "instructor-profiles.txt");
+            DataPaths.file("instructor-profiles.txt");
     private static final DateTimeFormatter DISPLAY_DATE =
             DateTimeFormatter.ofPattern("d MMM uuuu, h:mm a", Locale.ENGLISH);
 
@@ -258,7 +257,7 @@ public final class DropdownService {
     }
 
     public List<ComboItem> getEquipmentOptions() {
-        Path equipmentFile = Paths.get("data", "equipment.txt");
+        Path equipmentFile = DataPaths.file("equipment.txt");
         if (!Files.exists(equipmentFile)) {
             return new ArrayList<>();
         }

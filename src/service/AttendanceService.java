@@ -20,7 +20,7 @@ import model.SessionContext;
 
 public class AttendanceService {
 
-    private static final Path FILE = Paths.get("data", "attendance.txt");
+    private static final Path FILE = DataPaths.file("attendance.txt");
 
     public boolean recordAttendance(String studentId, String classId,
             String date, String status) {

@@ -18,9 +18,9 @@ import model.SessionContext;
 
 public final class RevenueReportService {
 
-    private static final Path PAYMENTS = Paths.get("data", "payments.txt");
-    private static final Path CLASSES = Paths.get("data", "classes.txt");
-    private static final Path BOOKINGS = Paths.get("data", "bookings.txt");
+    private static final Path PAYMENTS = DataPaths.file("payments.txt");
+    private static final Path CLASSES = DataPaths.file("classes.txt");
+    private static final Path BOOKINGS = DataPaths.file("bookings.txt");
 
     public RevenueReport createReport(SessionContext session, String period,
             int month, int year) {
@@ -75,7 +75,7 @@ public final class RevenueReportService {
                     }
                 }
             }
-            Path directory = Paths.get("reports");
+            Path directory = DataPaths.dataDirectory().resolve("reports");
             Files.createDirectories(directory);
             Path output = directory.resolve(selected.fileName);
             AtomicFileWriter.replaceLines(output, rows);

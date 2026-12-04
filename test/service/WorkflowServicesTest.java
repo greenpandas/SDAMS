@@ -87,6 +87,83 @@ public final class WorkflowServicesTest {
                 + "MGR001,manager,pw,Mei Manager,Manager\n"
                 + "ATT001,attendance,pw,Adi Attendance,Attendance Officer\n",
                 StandardCharsets.UTF_8);
+        String[][] roleCredentials = {
+            {"manager", "Manager"},
+            {"admin", "Administrator"},
+            {"student", "Student"},
+            {"instructor", "Instructor"},
+            {"facilities", "Facilities Officer"},
+            {"attendance", "Attendance Officer"}
+        };
+        UserService authentication = new UserService();
+        for (String[] credentials : roleCredentials) {
+            User authenticated = authentication.login(credentials[0], "pw");
+            assertTrue(authenticated != null
+                    && credentials[1].equals(authenticated.getRole()),
+                    "valid account can log in as " + credentials[1]);
+        }
+        assertTrue(authentication.login("manager", "wrong") == null,
+                "invalid credentials do not authenticate");
+        String initialUsers = Files.readString(data.resolve("users.txt"),
+                StandardCharsets.UTF_8);
+        Files.writeString(data.resolve("users.txt"), initialUsers
+                + "malformed account row\n", StandardCharsets.UTF_8);
+        boolean malformedUsersRejected = false;
+        try {
+            new filehandling.FileManager().readUsers();
+        } catch (IllegalStateException ex) {
+            malformedUsersRejected = ex.getMessage().contains("row 8");
+        }
+        assertTrue(malformedUsersRejected,
+                "malformed account data fails explicitly instead of returning partial users");
+        Files.writeString(data.resolve("users.txt"), initialUsers,
+                StandardCharsets.UTF_8);
+        List<Runnable> legacyWrites = Arrays.asList(
+                () -> new StudentService().addStudent(),
+                () -> new StudentService().updateStudent(),
+                () -> new StudentService().deleteStudent(),
+                () -> new ManagerService().addAdministrator(),
+                () -> new ManagerService().updateAdministrator(),
+                () -> new ManagerService().deleteAdministrator(),
+                () -> new AdminService().manageStudents(),
+                () -> new AdminService().managePayments(),
+                () -> new FacilitiesService().addEquipment(),
+                () -> new InstructorService().createSchedule());
+        for (Runnable legacyWrite : legacyWrites) {
+            boolean disabled = false;
+            try {
+                legacyWrite.run();
+            } catch (UnsupportedOperationException ex) {
+                disabled = ex.getMessage().contains("legacy console");
+            }
+            assertTrue(disabled,
+                    "legacy console account mutations are explicitly disabled");
+            assertEquals(initialUsers, Files.readString(data.resolve("users.txt"),
+                    StandardCharsets.UTF_8),
+                    "disabled legacy mutations do not alter accounts");
+        }
+        Path atomicTarget = data.resolve("atomic-target");
+        Files.createDirectory(atomicTarget);
+        Files.writeString(atomicTarget.resolve("sentinel.txt"), "preserve",
+                StandardCharsets.UTF_8);
+        boolean atomicWriteFailed = false;
+        try {
+            AtomicFileWriter.replaceLines(atomicTarget,
+                    Arrays.asList("replacement"));
+        } catch (java.io.IOException ex) {
+            atomicWriteFailed = true;
+        }
+        assertTrue(atomicWriteFailed,
+                "atomic replacement surfaces a destination failure");
+        assertEquals("preserve", Files.readString(
+                atomicTarget.resolve("sentinel.txt"), StandardCharsets.UTF_8),
+                "failed atomic replacement preserves the existing destination");
+        try (java.util.stream.Stream<Path> paths = Files.list(data)) {
+            assertEquals(0L, paths.filter(path -> path.getFileName().toString()
+                    .startsWith("sdams-") && path.getFileName().toString()
+                    .endsWith(".tmp")).count(),
+                    "failed atomic replacement cleans its temporary file");
+        }
         LocalDate tomorrow = LocalDate.now().plusDays(1);
         LocalDate later = LocalDate.now().plusDays(2);
         Files.writeString(data.resolve("classes.txt"),
@@ -749,6 +826,7 @@ public final class WorkflowServicesTest {
         for (String file : DATA_FILES) {
             seededSnapshot.put(file, Files.readAllLines(data.resolve(file)));
         }
+        Set<String> backupsBeforeSeedRerun = fileNames(backupDirectory);
         new DataMigrationService().seedDemoData();
         for (Map.Entry<String, List<String>> snapshot : seededSnapshot.entrySet()) {
             assertEquals(snapshot.getValue(),
@@ -756,6 +834,8 @@ public final class WorkflowServicesTest {
                     "re-running demo seeding is idempotent for "
                     + snapshot.getKey());
         }
+        assertEquals(backupsBeforeSeedRerun, fileNames(backupDirectory),
+                "re-running unchanged demo seeding does not create redundant backups");
         List<String> migratedIssues = Files.readAllLines(data.resolve("issues.txt"));
         String[] migratedLegacyIssue = migratedIssues.stream()
                 .filter(line -> line.startsWith("I009,"))
@@ -849,6 +929,13 @@ public final class WorkflowServicesTest {
             String[] fields = line.split(",", -1);
             return fields.length >= 5 && role.equalsIgnoreCase(fields[4].trim());
         }).count();
+    }
+
+    private static Set<String> fileNames(Path directory) throws Exception {
+        try (java.util.stream.Stream<Path> paths = Files.list(directory)) {
+            return paths.map(path -> path.getFileName().toString())
+                    .collect(java.util.stream.Collectors.toSet());
+        }
     }
 
     private static String stockStatus(String row) {

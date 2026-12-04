@@ -20,8 +20,8 @@ import model.ClassSchedule;
 
 public class InstructorService {
 
-    private static final Path CLASSES = Paths.get("data", "classes.txt");
-    private static final Path BOOKINGS = Paths.get("data", "bookings.txt");
+    private static final Path CLASSES = DataPaths.file("classes.txt");
+    private static final Path BOOKINGS = DataPaths.file("bookings.txt");
     private static final LocalTime OPENING_TIME = LocalTime.of(7, 0);
     private static final LocalTime LAST_START_TIME = LocalTime.of(21, 30);
     private static final LocalTime CLOSING_TIME = LocalTime.of(22, 0);
@@ -348,7 +348,7 @@ public class InstructorService {
             return false;
         }
         try {
-            for (String line : Files.readAllLines(Paths.get("data", "users.txt"),
+            for (String line : Files.readAllLines(DataPaths.file("users.txt"),
                     StandardCharsets.UTF_8)) {
                 String[] fields = line.split(",", -1);
                 if (fields.length >= 5
@@ -425,43 +425,14 @@ public class InstructorService {
         }
     }
 
+    @Deprecated
     public void createSchedule() {
-        if (instructorId.isEmpty()) {
-            System.out.println("Sign in as an instructor before creating schedules.");
-            return;
-        }
-        Scanner scanner = new Scanner(System.in);
-        List<String> names = ClassCatalogue.getClassNames();
-        for (int i = 0; i < names.size(); i++) {
-            System.out.println((i + 1) + ". " + names.get(i));
-        }
-        try {
-            System.out.print("Class option: ");
-            int option = Integer.parseInt(scanner.nextLine().trim());
-            if (option < 1 || option > names.size()) {
-                System.out.println("Select a listed class option.");
-                return;
-            }
-            System.out.print("Date (yyyy-MM-dd): ");
-            LocalDate date = LocalDate.parse(scanner.nextLine().trim());
-            System.out.print("Time (HH:mm): ");
-            LocalTime time = LocalTime.parse(scanner.nextLine().trim());
-            String id = IdGenerator.nextId("CLS");
-            System.out.println(createSchedule(id, names.get(option - 1),
-                    date, time, 60)
-                    ? "Schedule " + id + " created."
-                    : "Could not save schedule. Check availability and session time.");
-        } catch (DateTimeParseException | NumberFormatException ex) {
-            System.out.println("Enter a valid option, date and time.");
-        }
+        throw legacyConsoleDisabled();
     }
 
+    @Deprecated
     public void viewSchedule() {
-        for (ClassSchedule schedule : listSchedules(instructorId)) {
-            System.out.println(schedule.getClassId() + " | "
-                    + schedule.getClassName() + " | " + schedule.getDate()
-                    + " " + schedule.getStartTime() + " | " + schedule.getStatus());
-        }
+        throw legacyConsoleDisabled();
     }
 
     public boolean reportIssue(String issueId, String description) {
@@ -476,17 +447,19 @@ public class InstructorService {
                 "Other", description, "", "Not specified", "Medium");
     }
 
+    @Deprecated
     public void reportIssue() {
-        Scanner scanner = new Scanner(System.in);
-        System.out.print("Issue ID: ");
-        String issueId = scanner.nextLine();
-        System.out.print("Issue Description: ");
-        String description = scanner.nextLine();
-        System.out.println(reportIssue(issueId, description)
-                ? "Issue Reported Successfully!" : "Could not save issue.");
+        throw legacyConsoleDisabled();
     }
 
+    @Deprecated
     public void viewRatings() {
-        new RatingService().printRatings(instructorId);
+        throw legacyConsoleDisabled();
+    }
+
+    private UnsupportedOperationException legacyConsoleDisabled() {
+        return new UnsupportedOperationException(
+                "The legacy console workflow is disabled. "
+                + "Start SDAMS with gui.LoginForm.");
     }
 }
