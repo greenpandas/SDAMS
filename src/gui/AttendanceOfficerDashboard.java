@@ -28,6 +28,7 @@ import javax.swing.WindowConstants;
 import javax.swing.table.DefaultTableModel;
 import model.Attendance;
 import model.ClassSchedule;
+import model.SessionContext;
 import service.AttendanceService;
 import service.DropdownService;
 
@@ -38,8 +39,14 @@ public class AttendanceOfficerDashboard extends JFrame {
     private JButton btnRecordAttendance;
     private JButton btnViewAttendance;
     private JButton btnLogout;
+    private final SessionContext session;
 
     public AttendanceOfficerDashboard() {
+        this(new SessionContext("", "", ""));
+    }
+
+    public AttendanceOfficerDashboard(SessionContext session) {
+        this.session = session;
         UiTheme.applyDefaults();
         initComponents();
         setTitle("SDAMS - Attendance Officer Dashboard");
@@ -111,7 +118,7 @@ public class AttendanceOfficerDashboard extends JFrame {
         btnOverview.addActionListener(evt -> refreshDashboard());
         btnRecordAttendance.addActionListener(evt -> showRecordDialog());
         btnViewAttendance.addActionListener(evt
-                -> new AttendanceTableDialog(this, null, false).setVisible(true));
+                -> new AttendanceTableDialog(this, session, null, false).setVisible(true));
         btnLogout.addActionListener(evt -> logout());
     }
 
@@ -265,7 +272,7 @@ public class AttendanceOfficerDashboard extends JFrame {
 
             boolean saved;
             try {
-                saved = new AttendanceService().recordAttendance(
+                saved = new AttendanceService().recordAttendance(session,
                         studentId, classId, date, status);
             } catch (IllegalStateException | IllegalArgumentException ex) {
                 showError(dialog, "Attendance could not be recorded: "
@@ -310,8 +317,13 @@ public class AttendanceOfficerDashboard extends JFrame {
             }
         };
         DropdownService lookups = new DropdownService();
-        List<Attendance> entries = new AttendanceService().getAttendance(
-                null, null, null, null);
+        List<Attendance> entries;
+        try {
+            entries = new AttendanceService().getAttendance(
+                    session, null, null, null, null);
+        } catch (IllegalArgumentException ex) {
+            entries = java.util.Collections.emptyList();
+        }
         for (int i = 0; i < entries.size() && i < 10; i++) {
             Attendance entry = entries.get(i);
             ClassSchedule schedule = entry.getClassId().isEmpty()
@@ -334,7 +346,8 @@ public class AttendanceOfficerDashboard extends JFrame {
 
     private void refreshDashboard() {
         // Reopen so the stat cards reflect the new record.
-        AttendanceOfficerDashboard refreshed = new AttendanceOfficerDashboard();
+        AttendanceOfficerDashboard refreshed =
+                new AttendanceOfficerDashboard(session);
         refreshed.setBounds(getBounds());
         refreshed.setExtendedState(getExtendedState());
         refreshed.setVisible(true);
@@ -362,6 +375,6 @@ public class AttendanceOfficerDashboard extends JFrame {
 
     public static void main(String[] args) {
         java.awt.EventQueue.invokeLater(()
-                -> new AttendanceOfficerDashboard().setVisible(true));
+                -> new LoginForm().setVisible(true));
     }
 }

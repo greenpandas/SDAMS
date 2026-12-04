@@ -1,16 +1,29 @@
 # SDAMS data migration notes
 
-The application migrates legacy text files at login. Before replacing any changed file, it preserves the original at `data/backups/<filename>.pre-migration.bak`. If that checked-in baseline exists but differs from the user's current file, it creates a uniquely timestamped backup instead of overwriting either copy. Files are staged in the `data` directory and atomically replaced when the file system supports it. `users.txt`, `payments.txt`, equipment, and existing booking rows are not deleted or reseeded; bookings are appended only for newly created demonstration schedules/sessions.
+`ApplicationBootstrap.initialize()` runs `DataMigrationService.migrateLegacyFiles()`
+once at application startup, before the login window opens. Normal startup does
+not seed demo data. To request demo schedules and related booking, rating, and
+attendance records, pass `--seed-demo-data` to the application entry point.
+Migration is idempotent and only replaces files whose rows change.
 
-| File | Legacy format | Current format | Migration |
-|---|---|---|---|
-| `classes.txt` | `classId,className,date,time` (some installations also have `instructorId`) | `classId,className,date,time,instructorId,durationMinutes,status` | Keeps existing class rows and IDs, defaults duration to 60 minutes, and marks elapsed sessions Completed. Ensures two relative-date upcoming sessions in each of Karate, Judo, Taekwondo, MMA, and Self-Defence, without removing existing schedules. |
-| `ratings.txt` | `studentId,instructorId,rating` | `studentId,instructorId,classId,rating,ratedAt` | Keeps existing rating values. Legacy rows have no reliable class identity, so their class ID remains empty rather than being inferred from a booking. |
-| `attendance.txt` | `studentId,date,status` (or `studentId,classId,date,status`) | `studentId,classId,date,status,recordedAt` | Keeps the student, date, and status; a legacy class link is added only when exactly one booked class matches that student and date. Ambiguous or unresolved links remain empty. |
-| `issues.txt` | `issueId,description` or the prior five-column status format | `issueId,description,category,priority,reportedBy,reportedDate,relatedEquipmentId,status,resolvedDate,resolutionNotes` | Keeps each issue and its prior status/resolution details, defaulting missing legacy metadata and status to General/Medium/Legacy/Open. |
-| `bookings.txt` | `studentId,classId,status` | unchanged | Existing rows remain untouched. Appends Booked rows only for newly seeded future schedules and completed demonstration sessions, avoiding duplicate student/class pairs. |
-| `instructor-profiles.txt` | Not present | `instructorId,specialisation` | Adds demo specialisations for the existing instructor accounts; lookup code returns Not specified for profiles without a matching entry. |
+| File | Current row shape | Legacy migration |
+|---|---|---|
+| `classes.txt` | `classId,name,date,time,instructorId,durationMinutes,status,capacity,location` | Adds missing fields; duration defaults to 60, capacity to 20, and location to `Main Training Hall`. A missing status is inferred from the class date, and past Scheduled classes become Completed. |
+| `ratings.txt` | `studentId,instructorId,classId,rating,ratedAt` | Three-field rows preserve the score and receive an empty class ID and migration timestamp. The class is not guessed from booking history. |
+| `attendance.txt` | `studentId,classId,date,status,recordedAt` | Legacy attendance is linked only if exactly one Booked class matches that student and date. Missing or ambiguous class links remain empty. |
+| `issues.txt` | `issueId,reporterId,reportedBy,category,description,equipmentId,location,priority,reportedDate,status,assignedTo,resolutionNotes,resolvedDate` | Rows with fewer than 13 fields are expanded where possible; unknown metadata receives safe defaults, including `Legacy`, `Other`, `Not specified`, `Medium`, and `Open`. |
+| `equipment.txt` | `equipmentId,name,category,quantity,condition,location,reorderLevel,lastUpdated,activeStatus` | Legacy two-field rows keep their ID and name; category defaults to `Other`, quantity and reorder level to `0`, condition to `Good`, location to `Not specified`, last-updated date to migration date, and active status to `Active`. |
+| `payments.txt` | `paymentId,studentId,purpose,classId,amount,date,method,reference` | Legacy three-field rows keep Student ID, amount, and date; a generated `PAY` ID is added with purpose `Other`, no class, method `Cash`, and a migration reference. Rows with ambiguous or malformed field counts are retained unchanged. |
+| `users.txt`, `bookings.txt`, `instructor-profiles.txt` | Existing application formats | Startup schema migration does not rewrite these files. Explicit demo seeding may append linked class and booking records. |
 
-New schedules use generated `CLS` IDs and the catalogue maintained in `service.ClassCatalogue`; the migration adds Booked students for schedules it creates. It also adds a small set of completed, class-linked demonstration sessions with attendance and ratings, idempotently. New ratings and attendance records include a class reference and timestamp. New facility issues start Open. Instructor specialisations are maintained in `instructor-profiles.txt`, separate from account credentials. Demo account credentials are not modified.
+Malformed rows that do not meet the minimum recognized field count are retained
+unchanged. No credentials are emitted by migration.
 
-The checked-in files under `data/backups/` preserve the pre-migration versions that shipped with this repository. For user-created data, the login migration makes a one-time backup before applying the same transformations.
+Before a migration rewrite, the source is copied to
+`data/backups/<filename>.pre-migration.bak`. If that backup exists and differs
+from the current source, migration creates a uniquely timestamped backup rather
+than replacing either copy. Rewrites use a same-directory temporary file and
+atomic replacement where supported, with a replacement fallback otherwise.
+The current process uses idempotent row normalization rather than a separate
+schema-version registry. Retain `data/backups/` until migrated files have been
+verified.

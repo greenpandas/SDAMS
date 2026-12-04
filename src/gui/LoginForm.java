@@ -39,7 +39,6 @@ public class LoginForm extends javax.swing.JFrame {
     private static final Color DANGER = UiTheme.DANGER;
 
     public LoginForm() {
-        new service.DataMigrationService().migrateLegacyFiles();
         UiTheme.applyDefaults();
         initComponents();
         setTitle("SDAMS - Login");
@@ -244,10 +243,10 @@ public class LoginForm extends javax.swing.JFrame {
     private javax.swing.JFrame createDashboard(User user) {
         String role = user.getRole();
         if ("Manager".equals(role)) {
-            return new ManagerMenuForm();
+            return new ManagerMenuForm(model.SessionContext.fromUser(user));
         }
         if ("Administrator".equals(role)) {
-            return new AdminMenuForm();
+            return new AdminMenuForm(model.SessionContext.fromUser(user));
         }
         if ("Student".equals(role)) {
             return new StudentMenuForm(user);
@@ -257,11 +256,13 @@ public class LoginForm extends javax.swing.JFrame {
         }
         if ("AttendanceOfficer".equals(role)
                 || "Attendance Officer".equals(role)) {
-            return new AttendanceOfficerDashboard();
+            return new AttendanceOfficerDashboard(
+                    model.SessionContext.fromUser(user));
         }
         if ("FacilitiesOfficer".equals(role)
                 || "Facilities Officer".equals(role)) {
-            return new FacilitiesMenuForm();
+            return new FacilitiesMenuForm(
+                    model.SessionContext.fromUser(user));
         }
         return null;
     }
@@ -275,6 +276,16 @@ public class LoginForm extends javax.swing.JFrame {
     }
 
     public static void main(String args[]) {
+        try {
+            service.ApplicationBootstrap.initialize(args);
+        } catch (IllegalStateException ex) {
+            logger.log(java.util.logging.Level.SEVERE,
+                    "Application startup failed.", ex);
+            javax.swing.JOptionPane.showMessageDialog(null,
+                    ex.getMessage(), "SDAMS Startup Error",
+                    javax.swing.JOptionPane.ERROR_MESSAGE);
+            return;
+        }
         try {
             for (javax.swing.UIManager.LookAndFeelInfo info
                     : javax.swing.UIManager.getInstalledLookAndFeels()) {

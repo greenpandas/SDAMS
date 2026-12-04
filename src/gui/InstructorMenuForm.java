@@ -13,12 +13,10 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
-import javax.swing.JTextField;
 import javax.swing.table.DefaultTableModel;
 import model.ClassSchedule;
 import model.User;
 import service.InstructorService;
-import service.IdGenerator;
 import service.RatingService;
 
 public class InstructorMenuForm extends javax.swing.JFrame {
@@ -34,8 +32,8 @@ public class InstructorMenuForm extends javax.swing.JFrame {
 
     public InstructorMenuForm(User currentInstructor) {
         this.currentInstructor = currentInstructor;
-        this.instructorService = new InstructorService(currentInstructor == null
-                ? "" : currentInstructor.getUserId());
+        this.instructorService = new InstructorService(
+                model.SessionContext.fromUser(currentInstructor));
         UiTheme.applyDefaults();
         initComponents();
         setTitle("SDAMS - Instructor Dashboard");
@@ -96,10 +94,10 @@ public class InstructorMenuForm extends javax.swing.JFrame {
                 "Your scheduled and past classes"));
         cards.add(UiTheme.createStatCard("Total Ratings",
                 String.valueOf(new RatingService().count(
-                        instructorService.getInstructorId())),
+                        model.SessionContext.fromUser(currentInstructor))),
                 String.format(java.util.Locale.ROOT, "Average %.2f",
                         new RatingService().average(
-                                instructorService.getInstructorId()))));
+                                model.SessionContext.fromUser(currentInstructor)))));
         cards.add(UiTheme.createStatCard("Reported Issues",
                 String.valueOf(UiTheme.countLines("data/issues.txt")),
                 "Facility issue records"));
@@ -116,7 +114,8 @@ public class InstructorMenuForm extends javax.swing.JFrame {
         btnViewSchedule.addActionListener(evt -> openScheduleManager());
         btnReportIssue.addActionListener(evt -> reportIssue());
         btnRatings.addActionListener(evt -> new InstructorRatingDialog(
-                this, instructorService.getInstructorId()).setVisible(true));
+                this, model.SessionContext.fromUser(currentInstructor))
+                .setVisible(true));
         btnOverview.addActionListener(evt -> {
             InstructorMenuForm refreshed = new InstructorMenuForm(currentInstructor);
             refreshed.setBounds(getBounds());
@@ -198,83 +197,8 @@ public class InstructorMenuForm extends javax.swing.JFrame {
     }
 
     private void reportIssue() {
-        JPanel form = createForm("Issue ID", "Issue Description");
-        JTextField[] fields = fieldsOf(form);
-        fields[0].setEditable(false);
-        try {
-            fields[0].setText(IdGenerator.nextId("I"));
-        } catch (IllegalStateException ex) {
-            showError("An issue ID could not be generated. Check that the data folder is writable.");
-            return;
-        }
-        if (showForm(form, "Report Issue")) {
-            boolean saved;
-            try {
-                saved = instructorService.reportIssue(
-                        fields[0].getText(), fields[1].getText());
-            } catch (IllegalStateException | IllegalArgumentException ex) {
-                showError("Could not save issue: " + ex.getMessage());
-                return;
-            }
-            showSaveResult(saved, "Issue reported.",
-                    "Could not save the issue.");
-        }
-    }
-
-    private JPanel createForm(String... labels) {
-        JPanel form = new JPanel(new GridLayout(0, 2, 10, 8));
-        for (String labelText : labels) {
-            JLabel label = UiTheme.createFieldLabel(labelText);
-            JTextField field = new JTextField();
-            UiTheme.styleField(field);
-            label.setLabelFor(field);
-            form.add(label);
-            form.add(field);
-        }
-        return form;
-    }
-
-    private JTextField[] fieldsOf(JPanel form) {
-        JTextField[] fields = new JTextField[form.getComponentCount() / 2];
-        int fieldIndex = 0;
-        for (int i = 1; i < form.getComponentCount(); i += 2) {
-            fields[fieldIndex++] = (JTextField) form.getComponent(i);
-        }
-        return fields;
-    }
-
-    private boolean showForm(JPanel form, String title) {
-        while (JOptionPane.showConfirmDialog(this, form, title,
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
-                == JOptionPane.OK_OPTION) {
-            boolean valid = true;
-            for (int i = 1; i < form.getComponentCount(); i += 2) {
-                String value = ((JTextField) form.getComponent(i)).getText().trim();
-                if (value.isEmpty() || value.contains(",")) {
-                    valid = false;
-                    break;
-                }
-            }
-            if (valid) {
-                return true;
-            }
-            showError("Complete every field and remove any commas.");
-        }
-        return false;
-    }
-
-    private void showRecords(String title, String filePath, String[] columns) {
-        new FileTableForm(title, filePath, columns).setVisible(true);
-    }
-
-    private void showSaveResult(boolean saved, String successMessage,
-            String errorMessage) {
-        if (saved) {
-            JOptionPane.showMessageDialog(this, successMessage, "Instructor Dashboard",
-                    JOptionPane.INFORMATION_MESSAGE);
-        } else {
-            showError(errorMessage);
-        }
+        new InstructorIssueDialog(this,
+                model.SessionContext.fromUser(currentInstructor)).setVisible(true);
     }
 
     private void showError(String message) {
@@ -283,6 +207,6 @@ public class InstructorMenuForm extends javax.swing.JFrame {
     }
 
     public static void main(String args[]) {
-        java.awt.EventQueue.invokeLater(() -> new InstructorMenuForm().setVisible(true));
+        java.awt.EventQueue.invokeLater(() -> new LoginForm().setVisible(true));
     }
 }

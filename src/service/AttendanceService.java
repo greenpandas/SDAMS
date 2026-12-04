@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import model.Attendance;
 import model.ClassSchedule;
+import model.SessionContext;
 
 public class AttendanceService {
 
@@ -23,6 +24,14 @@ public class AttendanceService {
 
     public boolean recordAttendance(String studentId, String classId,
             String date, String status) {
+        return false;
+    }
+
+    public boolean recordAttendance(SessionContext session, String studentId,
+            String classId, String date, String status) {
+        if (!isAttendanceOfficer(session)) {
+            return false;
+        }
         if (!validStatus(status) || blank(studentId) || blank(classId) || blank(date)) {
             return false;
         }
@@ -54,6 +63,14 @@ public class AttendanceService {
 
     public boolean correctAttendance(String studentId, String classId,
             String date, String status) {
+        return false;
+    }
+
+    public boolean correctAttendance(SessionContext session, String studentId,
+            String classId, String date, String status) {
+        if (!isAttendanceOfficer(session)) {
+            return false;
+        }
         if (!validStatus(status) || blank(studentId) || blank(classId) || blank(date)) {
             return false;
         }
@@ -84,6 +101,25 @@ public class AttendanceService {
     }
 
     public List<Attendance> getAttendance(String studentId, String classId,
+            LocalDate from, LocalDate through) {
+        return new ArrayList<>();
+    }
+
+    public List<Attendance> getAttendance(SessionContext session,
+            String studentId, String classId, LocalDate from, LocalDate through) {
+        if (isAttendanceOfficer(session)) {
+            return readAttendance(studentId, classId, from, through);
+        }
+        if (isAuthenticatedStudent(session)
+                && (blank(studentId) || session.getUserId()
+                        .equalsIgnoreCase(studentId.trim()))) {
+            return readAttendance(session.getUserId(), classId, from, through);
+        }
+        throw new IllegalArgumentException(
+                "You are not authorised to view these attendance records.");
+    }
+
+    private List<Attendance> readAttendance(String studentId, String classId,
             LocalDate from, LocalDate through) {
         List<Attendance> entries = new ArrayList<>();
         try {
@@ -119,7 +155,12 @@ public class AttendanceService {
 
     public double attendancePercentage(String studentId, LocalDate from,
             LocalDate through) {
-        List<Attendance> entries = getAttendance(studentId, null, from, through);
+        return 0;
+    }
+
+    public double attendancePercentage(SessionContext session, String studentId,
+            LocalDate from, LocalDate through) {
+        List<Attendance> entries = getAttendance(session, studentId, null, from, through);
         if (entries.isEmpty()) {
             return 0;
         }
@@ -130,14 +171,25 @@ public class AttendanceService {
     }
 
     public double weeklyPercentage(String studentId, LocalDate referenceDate) {
+        return 0;
+    }
+
+    public double weeklyPercentage(SessionContext session, String studentId,
+            LocalDate referenceDate) {
         LocalDate date = referenceDate == null ? LocalDate.now() : referenceDate;
-        return attendancePercentage(studentId,
+        return attendancePercentage(session, studentId,
                 date.with(DayOfWeek.MONDAY), date);
     }
 
     public double monthlyPercentage(String studentId, YearMonth month) {
+        return 0;
+    }
+
+    public double monthlyPercentage(SessionContext session, String studentId,
+            YearMonth month) {
         YearMonth value = month == null ? YearMonth.now() : month;
-        return attendancePercentage(studentId, value.atDay(1), value.atEndOfMonth());
+        return attendancePercentage(session, studentId, value.atDay(1),
+                value.atEndOfMonth());
     }
 
     public boolean isEligibleForClass(String studentId, String classId) {
@@ -153,7 +205,7 @@ public class AttendanceService {
 
     private boolean hasRecord(String studentId, String classId, LocalDate date) {
         boolean hasUnresolvedLegacy = false;
-        for (Attendance entry : getAttendance(studentId, null, date, date)) {
+        for (Attendance entry : readAttendance(studentId, null, date, date)) {
             if (entry.getClassId().equalsIgnoreCase(classId)) {
                 return true;
             }
@@ -199,16 +251,7 @@ public class AttendanceService {
     }
 
     private boolean writeRows(List<String> rows) throws IOException {
-        Path temporary = Paths.get("data", "attendance.txt.tmp");
-        Files.write(temporary, rows, StandardCharsets.UTF_8);
-        try {
-            Files.move(temporary, FILE, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-        } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
-            Files.move(temporary, FILE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
+        AtomicFileWriter.replaceLines(FILE, rows);
         return true;
     }
 
@@ -219,6 +262,28 @@ public class AttendanceService {
 
     private boolean blank(String value) {
         return value == null || value.trim().isEmpty();
+    }
+
+    private boolean isAttendanceOfficer(SessionContext session) {
+        if (session == null || !(session.hasRole("Attendance Officer")
+                || session.hasRole("AttendanceOfficer"))) {
+            return false;
+        }
+        return new FileManager().readUsers().stream()
+                .anyMatch(user -> ("Attendance Officer".equalsIgnoreCase(user.getRole())
+                        || "AttendanceOfficer".equalsIgnoreCase(user.getRole()))
+                        && user.getUserId().equalsIgnoreCase(session.getUserId())
+                        && user.getName().equals(session.getFullName()));
+    }
+
+    private boolean isAuthenticatedStudent(SessionContext session) {
+        if (session == null || !session.hasRole("Student")) {
+            return false;
+        }
+        return new FileManager().readUsers().stream()
+                .anyMatch(user -> "Student".equalsIgnoreCase(user.getRole())
+                        && user.getUserId().equalsIgnoreCase(session.getUserId())
+                        && user.getName().equals(session.getFullName()));
     }
 
     public void recordAttendance() {

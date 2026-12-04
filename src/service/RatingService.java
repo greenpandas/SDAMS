@@ -11,12 +11,26 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import model.Rating;
+import model.SessionContext;
+import model.User;
 
 public final class RatingService {
 
     private static final Path FILE = Paths.get("data", "ratings.txt");
+    private static final Path USERS_FILE = Paths.get("data", "users.txt");
 
+    @Deprecated
     public List<Rating> getRatings(String instructorId, String query) {
+        return new ArrayList<>();
+    }
+
+    public List<Rating> getRatings(SessionContext session, String query) {
+        requireInstructor(session);
+        return getRatingsForInstructor(session.getUserId(), query);
+    }
+
+    private List<Rating> getRatingsForInstructor(String instructorId,
+            String query) {
         String filter = query == null ? "" : query.trim().toLowerCase();
         List<Rating> ratings = new ArrayList<>();
         try {
@@ -55,21 +69,106 @@ public final class RatingService {
         return ratings;
     }
 
+    public List<Rating> getStudentRatings(User authenticatedStudent) {
+        if (authenticatedStudent == null) {
+            throw new IllegalArgumentException(
+                    "You are not authorised to perform this operation.");
+        }
+        return getStudentRatings(SessionContext.fromUser(authenticatedStudent));
+    }
+
+    public List<Rating> getStudentRatings(SessionContext session) {
+        if (session == null || !session.hasRole("Student")
+                || session.getUserId().trim().isEmpty()) {
+            throw new IllegalArgumentException(
+                    "You are not authorised to perform this operation.");
+        }
+        String studentId = session.getUserId().trim();
+        int matchingAccounts = 0;
+        boolean storedAsStudent = false;
+        try {
+            for (String line : Files.readAllLines(USERS_FILE,
+                    StandardCharsets.UTF_8)) {
+                String[] fields = line.split(",", -1);
+                if (fields.length >= 5
+                        && fields[0].trim().equalsIgnoreCase(studentId)) {
+                    matchingAccounts++;
+                    storedAsStudent = "Student".equalsIgnoreCase(
+                            fields[4].trim())
+                            && fields[3].trim().equals(session.getFullName());
+                }
+            }
+        } catch (IOException ex) {
+            throw new IllegalStateException(
+                    "Could not verify the authenticated student.", ex);
+        }
+        if (matchingAccounts != 1 || !storedAsStudent) {
+            throw new IllegalArgumentException(
+                    "You are not authorised to perform this operation.");
+        }
+
+        List<Rating> ratings = new ArrayList<>();
+        for (Rating rating : getAllRatings()) {
+            if (rating.getStudentId().equalsIgnoreCase(studentId)) {
+                ratings.add(rating);
+            }
+        }
+        return ratings;
+    }
+
+    @Deprecated
     public double average(String instructorId) {
-        List<Rating> ratings = getRatings(instructorId, "");
+        return 0;
+    }
+
+    public double average(SessionContext session) {
+        requireInstructor(session);
+        List<Rating> ratings = getRatingsForInstructor(
+                session.getUserId(), "");
         return ratings.isEmpty() ? 0
                 : ratings.stream().mapToInt(Rating::getValue).average().orElse(0);
     }
 
+    @Deprecated
     public int count(String instructorId) {
-        return getRatings(instructorId, "").size();
+        return 0;
+    }
+
+    public int count(SessionContext session) {
+        requireInstructor(session);
+        return getRatingsForInstructor(session.getUserId(), "").size();
     }
 
     public void printRatings(String instructorId) {
-        for (Rating rating : getRatings(instructorId, "")) {
-            System.out.println(rating.getStudentId() + " | "
-                    + rating.getInstructorId() + " | " + rating.getClassId()
-                    + " | " + rating.getValue() + " | " + rating.getRatedAt());
+        System.out.println("Unauthenticated console rating viewing is disabled.");
+    }
+
+    private List<Rating> getAllRatings() {
+        return getRatingsForInstructor(null, "");
+    }
+
+    private void requireInstructor(SessionContext session) {
+        if (session == null || !session.hasRole("Instructor")
+                || session.getUserId().trim().isEmpty()) {
+            throw new IllegalArgumentException(
+                    "You are not authorised to view ratings.");
+        }
+        try {
+            boolean valid = Files.readAllLines(USERS_FILE,
+                    StandardCharsets.UTF_8).stream()
+                    .map(line -> line.split(",", -1))
+                    .anyMatch(fields -> fields.length >= 5
+                            && "Instructor".equalsIgnoreCase(fields[4].trim())
+                            && fields[0].trim().equalsIgnoreCase(session.getUserId())
+                            && fields[3].trim().equals(session.getFullName()));
+            if (!valid) {
+                throw new IllegalArgumentException(
+                        "You are not authorised to view ratings.");
+            }
+        } catch (IOException ex) {
+            throw new IllegalStateException(
+                    "Could not verify the authenticated Instructor.", ex);
         }
     }
+
 }

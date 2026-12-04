@@ -21,11 +21,13 @@ import javax.swing.event.ListSelectionEvent;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableRowSorter;
 import model.User;
+import model.SessionContext;
 import service.IdGenerator;
 import service.StudentService;
 
 public class StudentManagementForm extends javax.swing.JFrame {
 
+    private final SessionContext session;
     private JTextField txtStudentId;
     private JTextField txtName;
     private JTextField txtUsername;
@@ -42,6 +44,11 @@ public class StudentManagementForm extends javax.swing.JFrame {
     private String proposedStudentId = "";
 
     public StudentManagementForm() {
+        this(null);
+    }
+
+    public StudentManagementForm(SessionContext session) {
+        this.session = session;
         UiTheme.applyDefaults();
         initComponents();
         setTitle("SDAMS - Student Management");
@@ -203,7 +210,7 @@ public class StudentManagementForm extends javax.swing.JFrame {
         }
         boolean added;
         try {
-            added = new StudentService().addStudent(
+            added = new StudentService().addStudent(session,
                     txtStudentId.getText().trim(),
                     txtName.getText().trim(),
                     txtUsername.getText().trim(),
@@ -235,7 +242,7 @@ public class StudentManagementForm extends javax.swing.JFrame {
             return;
         }
         String studentId = txtStudentId.getText().trim();
-        boolean updated = new StudentService().updateStudent(
+        boolean updated = new StudentService().updateStudent(session,
                 studentId,
                 txtName.getText().trim(),
                 txtUsername.getText().trim(),
@@ -263,15 +270,21 @@ public class StudentManagementForm extends javax.swing.JFrame {
                 "Confirm Delete", JOptionPane.YES_NO_OPTION,
                 JOptionPane.WARNING_MESSAGE);
         if (result == JOptionPane.YES_OPTION) {
-            boolean deleted = new StudentService().deleteStudent(id);
-            if (deleted) {
+            try {
+                boolean deleted = new StudentService().deleteStudent(session, id);
+                if (deleted) {
+                    JOptionPane.showMessageDialog(this,
+                            "Student deleted successfully.");
+                    loadStudents();
+                    beginAddCycle(true);
+                } else {
+                    JOptionPane.showMessageDialog(this,
+                            "Student was not deleted.",
+                            "Delete Failed", JOptionPane.ERROR_MESSAGE);
+                }
+            } catch (IllegalArgumentException | IllegalStateException ex) {
                 JOptionPane.showMessageDialog(this,
-                        "Student deleted successfully.");
-                loadStudents();
-                beginAddCycle(true);
-            } else {
-                JOptionPane.showMessageDialog(this,
-                        "Student not found.", "Error",
+                        ex.getMessage(), "Delete Restricted",
                         JOptionPane.ERROR_MESSAGE);
             }
         }
@@ -321,14 +334,16 @@ public class StudentManagementForm extends javax.swing.JFrame {
 
     private void loadStudents() {
         tableModel.setRowCount(0);
-        ArrayList<User> users = new FileManager().readUsers();
-        for (User user : users) {
-            if (user.getRole() != null
-                    && "Student".equalsIgnoreCase(user.getRole().trim())) {
+        try {
+            for (User user : new StudentService().getStudents(session)) {
                 tableModel.addRow(new Object[]{
                     user.getUserId(), user.getName(), user.getUsername()
                 });
             }
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            JOptionPane.showMessageDialog(this,
+                    "Could not load Student accounts: " + ex.getMessage(),
+                    "Student Data Error", JOptionPane.ERROR_MESSAGE);
         }
         filterStudents();
     }

@@ -3,7 +3,6 @@ package filehandling;
 import java.io.BufferedReader;
 import java.io.FileReader;
 import java.util.ArrayList;
-import java.io.FileWriter;
 import java.io.PrintWriter;
 
 import model.User;
@@ -53,31 +52,25 @@ public class FileManager {
         
     }
     public boolean saveUser(String record) {
-        try (FileWriter writer = new FileWriter("data/users.txt", true)) {
-            writer.write(record + System.lineSeparator());
-            writer.flush();
-            return true;
-        } catch (Exception ex) {
-            System.err.println("Error saving user.");
-            ex.printStackTrace();
-            return false;
-        }
+        return appendRecord("users.txt", record, "user");
     }
     
 
 
     public boolean overwriteUsers(ArrayList<User> users) {
-        try (PrintWriter writer = new PrintWriter("data/users.txt")) {
-            for (User user : users) {
-                String record =
-                        user.getUserId() + "," +
-                        user.getUsername() + "," +
-                        user.getPassword() + "," +
-                        user.getName() + "," +
-                        user.getRole();
-                writer.println(record);
-            }
-            return !writer.checkError();
+        if (users == null) {
+            return false;
+        }
+        ArrayList<String> records = new ArrayList<>();
+        for (User user : users) {
+            records.add(user.getUserId() + "," + user.getUsername() + ","
+                    + user.getPassword() + "," + user.getName() + ","
+                    + user.getRole());
+        }
+        try {
+            service.AtomicFileWriter.replaceLines(
+                    java.nio.file.Paths.get("data", "users.txt"), records);
+            return true;
         } catch (Exception ex) {
             System.err.println("Error updating users file.");
             ex.printStackTrace();
@@ -85,60 +78,19 @@ public class FileManager {
         }
     }
     public boolean saveClass(String record) {
-
-    try {
-
-        FileWriter fw =
-                new FileWriter("data/classes.txt", true);
-
-        fw.write(record + "\n");
-
-        fw.close();
-        return true;
-
-    } catch (Exception e) {
-
-        System.out.println("Error saving class.");
-        e.printStackTrace();
-        return false;
+        return appendRecord("classes.txt", record, "class");
     }
-    
-    
-}
+
     public boolean saveAttendance(String record) {
-        try (FileWriter writer = new FileWriter("data/attendance.txt", true)) {
-            writer.write(record + System.lineSeparator());
-            writer.flush();
-            return true;
-        } catch (Exception ex) {
-            System.err.println("Error saving attendance.");
-            ex.printStackTrace();
-            return false;
-        }
+        return appendRecord("attendance.txt", record, "attendance");
     }
 
     public boolean saveEquipment(String record) {
-        try (FileWriter writer = new FileWriter("data/equipment.txt", true)) {
-            writer.write(record + System.lineSeparator());
-            writer.flush();
-            return true;
-        } catch (Exception ex) {
-            System.err.println("Error saving equipment.");
-            ex.printStackTrace();
-            return false;
-        }
+        return appendRecord("equipment.txt", record, "equipment");
     }
 
     public boolean saveBooking(String record) {
-        try (FileWriter writer = new FileWriter("data/bookings.txt", true)) {
-            writer.write(record + System.lineSeparator());
-            writer.flush();
-            return true;
-        } catch (Exception ex) {
-            System.err.println("Error saving booking.");
-            ex.printStackTrace();
-            return false;
-        }
+        return appendRecord("bookings.txt", record, "booking");
     }
     public boolean updateBookingStatus(String studentId, String classId,
             String status) {
@@ -176,13 +128,13 @@ public class FileManager {
             return false;
         }
 
-        try (PrintWriter writer = new PrintWriter(
-                new FileWriter(source, false))) {
-            for (String updatedLine : updatedLines) {
-                writer.println(updatedLine);
-            }
-            return !writer.checkError();
+        try {
+            service.AtomicFileWriter.replaceLines(
+                    source.toPath(), updatedLines);
+            return true;
         } catch (Exception ex) {
+            System.err.println("Error updating booking file.");
+            ex.printStackTrace();
             return false;
         }
     }
@@ -203,16 +155,18 @@ public class FileManager {
                 new java.io.OutputStreamWriter(
                         new java.io.FileOutputStream(outputFile),
                         java.nio.charset.StandardCharsets.UTF_8))) {
-            writer.println("Student ID,Amount,Date");
+            writer.println("Payment ID,Student ID,Purpose,Class ID,Amount,Date,Method,Reference");
             for (String[] payment : payments) {
-                if (payment == null || payment.length < 3) {
+                if (payment == null || payment.length < 8) {
                     return false;
                 }
-                writer.print(payment[0].replace(",", " "));
-                writer.print(",");
-                writer.print(payment[1].replace(",", " "));
-                writer.print(",");
-                writer.println(payment[2].replace(",", " "));
+                for (int column = 0; column < payment.length; column++) {
+                    if (column > 0) {
+                        writer.print(",");
+                    }
+                    writer.print(payment[column].replace(",", " "));
+                }
+                writer.println();
             }
             return !writer.checkError();
         } catch (Exception ex) {
@@ -220,44 +174,26 @@ public class FileManager {
         }
     }
     public boolean saveRating(String record) {
-        try (FileWriter writer = new FileWriter("data/ratings.txt", true)) {
-            writer.write(record + System.lineSeparator());
-            writer.flush();
-            return true;
-        } catch (Exception ex) {
-            System.err.println("Error saving rating.");
-            ex.printStackTrace();
-            return false;
-        }
+        return appendRecord("ratings.txt", record, "rating");
     }
     public boolean saveIssue(String record) {
-
-    try {
-
-        FileWriter fw =
-                new FileWriter("data/issues.txt", true);
-
-        fw.write(record + "\n");
-
-        fw.flush();
-
-        fw.close();
-        return true;
-
-    } catch (Exception e) {
-
-        System.out.println("Error saving issue.");
-        e.printStackTrace();
-        return false;
+        return appendRecord("issues.txt", record, "issue");
     }
-}
+
     public boolean savePayment(String record) {
-        try (FileWriter writer = new FileWriter("data/payments.txt", true)) {
-            writer.write(record + System.lineSeparator());
-            writer.flush();
+        return appendRecord("payments.txt", record, "payment");
+    }
+
+    private boolean appendRecord(String fileName, String record, String kind) {
+        if (record == null || record.contains("\n") || record.contains("\r")) {
+            return false;
+        }
+        try {
+            service.AtomicFileWriter.appendLine(
+                    java.nio.file.Paths.get("data", fileName), record);
             return true;
-        } catch (Exception ex) {
-            System.err.println("Error saving payment.");
+        } catch (java.io.IOException ex) {
+            System.err.println("Error saving " + kind + " record.");
             ex.printStackTrace();
             return false;
         }

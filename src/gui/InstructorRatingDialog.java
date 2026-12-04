@@ -15,12 +15,13 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableRowSorter;
 import model.Rating;
 import model.ClassSchedule;
+import model.SessionContext;
 import service.DropdownService;
 import service.RatingService;
 
 public final class InstructorRatingDialog extends JDialog {
 
-    private final String instructorId;
+    private final SessionContext session;
     private final JTextField search = new JTextField();
     private final JLabel summary = new JLabel();
     private final DefaultTableModel model = new DefaultTableModel(
@@ -35,9 +36,9 @@ public final class InstructorRatingDialog extends JDialog {
     private final TableRowSorter<DefaultTableModel> sorter =
             new TableRowSorter<>(model);
 
-    public InstructorRatingDialog(JFrame owner, String instructorId) {
+    public InstructorRatingDialog(JFrame owner, SessionContext session) {
         super(owner, "Instructor Ratings", true);
-        this.instructorId = instructorId == null ? "" : instructorId;
+        this.session = session;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         setSize(780, 480);
         setMinimumSize(new Dimension(620, 380));
@@ -92,9 +93,9 @@ public final class InstructorRatingDialog extends JDialog {
 
     private void loadRows(String query) {
         model.setRowCount(0);
-        List<Rating> ratings = instructorId.trim().isEmpty()
+        List<Rating> ratings = session == null
                 ? java.util.Collections.emptyList()
-                : new RatingService().getRatings(instructorId, "");
+                : new RatingService().getRatings(session, "");
         DropdownService lookups = new DropdownService();
         for (Rating rating : ratings) {
             String student = lookups.getStudentName(rating.getStudentId());

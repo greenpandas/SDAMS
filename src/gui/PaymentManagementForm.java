@@ -33,10 +33,13 @@ import model.User;
 import java.util.List;
 import service.DropdownService;
 import gui.ComboItem;
+import model.Payment;
+import model.SessionContext;
 
 public class PaymentManagementForm extends JFrame {
 
     private final PaymentService paymentService = new PaymentService();
+    private final SessionContext session;
     private final DefaultTableModel tableModel;
     private final JTable paymentTable;
     private final TableRowSorter<DefaultTableModel> sorter;
@@ -49,10 +52,16 @@ public class PaymentManagementForm extends JFrame {
     private JButton btnAddPayment;
 
     public PaymentManagementForm() {
+        this(null);
+    }
+
+    public PaymentManagementForm(SessionContext session) {
+        this.session = session;
         UiTheme.applyDefaults();
 
         tableModel = new DefaultTableModel(
-                new Object[]{"Student ID", "Student Name", "Amount", "Payment Date"}, 0) {
+                new Object[]{"Payment ID", "Student ID", "Student Name",
+                    "Amount", "Payment Date"}, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
@@ -177,9 +186,9 @@ public class PaymentManagementForm extends JFrame {
                     && paymentTable.getSelectedRow() >= 0) {
                 int row = paymentTable.convertRowIndexToModel(
                         paymentTable.getSelectedRow());
-                selectStudent(String.valueOf(tableModel.getValueAt(row, 0)));
-                txtAmount.setText(String.valueOf(tableModel.getValueAt(row, 2)));
-                txtPaymentDate.setText(String.valueOf(tableModel.getValueAt(row, 3)));
+                selectStudent(String.valueOf(tableModel.getValueAt(row, 1)));
+                txtAmount.setText(String.valueOf(tableModel.getValueAt(row, 3)));
+                txtPaymentDate.setText(String.valueOf(tableModel.getValueAt(row, 4)));
             }
         });
     }
@@ -212,7 +221,11 @@ public class PaymentManagementForm extends JFrame {
                 showError("Amount must be greater than zero.");
                 return;
             }
-            amount = value.setScale(2, RoundingMode.HALF_UP).toPlainString();
+            if (value.stripTrailingZeros().scale() > 2) {
+                showError("Amount must have no more than two decimal places.");
+                return;
+            }
+            amount = value.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
             LocalDate.parse(date);
         } catch (NumberFormatException ex) {
             showError("Amount must be a valid number.");
@@ -222,7 +235,7 @@ public class PaymentManagementForm extends JFrame {
             return;
         }
 
-        if (paymentService.addPayment(studentId, amount, date)) {
+        if (paymentService.addAdminPayment(session, studentId, amount, date)) {
             JOptionPane.showMessageDialog(this,
                     "Payment added successfully.",
                     "Payment Added",
@@ -263,10 +276,11 @@ public class PaymentManagementForm extends JFrame {
             return;
         }
         int row = paymentTable.convertRowIndexToModel(selectedRow);
-        String studentId = String.valueOf(tableModel.getValueAt(row, 0));
-        String studentName = String.valueOf(tableModel.getValueAt(row, 1));
-        String amount = String.valueOf(tableModel.getValueAt(row, 2));
-        String date = String.valueOf(tableModel.getValueAt(row, 3));
+        String paymentId = String.valueOf(tableModel.getValueAt(row, 0));
+        String studentId = String.valueOf(tableModel.getValueAt(row, 1));
+        String studentName = String.valueOf(tableModel.getValueAt(row, 2));
+        String amount = String.valueOf(tableModel.getValueAt(row, 3));
+        String date = String.valueOf(tableModel.getValueAt(row, 4));
 
         int confirmed = JOptionPane.showConfirmDialog(this,
                 "Delete this payment for " + studentName + " ("
@@ -278,7 +292,7 @@ public class PaymentManagementForm extends JFrame {
             return;
         }
 
-        if (paymentService.deletePayment(studentId, amount, date)) {
+        if (paymentService.deletePayment(session, paymentId)) {
             JOptionPane.showMessageDialog(this,
                     "Payment transaction deleted.",
                     "Payment Deleted",
@@ -292,11 +306,15 @@ public class PaymentManagementForm extends JFrame {
 
     private void loadPayments() {
         tableModel.setRowCount(0);
-        ArrayList<String[]> payments = paymentService.readPayments();
-        for (String[] payment : payments) {
-            tableModel.addRow(new Object[]{
-                payment[0], findStudentName(payment[0]), payment[1], payment[2]
-            });
+        try {
+            for (Payment payment : paymentService.getAdminPayments(session)) {
+                tableModel.addRow(new Object[]{payment.getPaymentId(),
+                    payment.getStudentId(), findStudentName(payment.getStudentId()),
+                    payment.getAmount().toPlainString(),
+                    payment.getPaymentDate().toString()});
+            }
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            showError(ex.getMessage());
         }
         searchPayments();
     }
@@ -326,7 +344,9 @@ public class PaymentManagementForm extends JFrame {
             selectStudent(previousStudentId);
         }
         cmbStudent.setEnabled(!students.isEmpty());
-        btnAddPayment.setEnabled(!students.isEmpty());
+        btnAddPayment.setEnabled(!students.isEmpty()
+                && session != null
+                && (session.hasRole("Administrator") || session.hasRole("Manager")));
         lblStudentOptions.setText(students.isEmpty()
                 ? "No active Student accounts are available."
                 : students.size() + " student account"
@@ -381,6 +401,6 @@ public class PaymentManagementForm extends JFrame {
 
     public static void main(String[] args) {
         java.awt.EventQueue.invokeLater(() ->
-                new PaymentManagementForm().setVisible(true));
+                new LoginForm().setVisible(true));
     }
 }
