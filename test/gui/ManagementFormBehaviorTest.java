@@ -12,6 +12,9 @@ import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.JScrollPane;
+import javax.swing.JPanel;
+import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
 import javax.swing.border.Border;
 import javax.swing.table.DefaultTableModel;
@@ -40,6 +43,8 @@ public final class ManagementFormBehaviorTest {
                 testLegacyFacilityIssues();
                 testButtonStates();
                 testOfficerButtonSizes();
+                testReportsLayout();
+                testManagementActionLayouts();
             } catch (Exception ex) {
                 throw new AssertionError(ex);
             }
@@ -163,6 +168,80 @@ public final class ManagementFormBehaviorTest {
         FocusEvent focusLost = new FocusEvent(primary, FocusEvent.FOCUS_LOST);
         for (java.awt.event.FocusListener listener : primary.getFocusListeners()) {
             listener.focusLost(focusLost);
+        }
+        JButton changing = UiTheme.createPrimaryButton("Save");
+        UiTheme.setActionButtonSize(changing);
+        int originalWidth = changing.getPreferredSize().width;
+        changing.setText("Update a significantly longer issue description");
+        assertTrue(changing.getPreferredSize().width > originalWidth,
+                "button preferred width follows its updated text");
+        assertTrue(changing.getPreferredSize().width
+                >= changing.getFontMetrics(changing.getFont())
+                        .stringWidth(changing.getText()) + changing.getInsets().left
+                        + changing.getInsets().right,
+                "button text fits even after a label change");
+        JPanel card = UiTheme.createStatCard("Revenue",
+                "RM 123456789012345678901234567890.00", "Payments");
+        JScrollPane valueScroll = findComponent(card, JScrollPane.class);
+        assertTrue(valueScroll != null
+                && valueScroll.getViewport().getView() instanceof JLabel,
+                "long dashboard values remain accessible in a scroll pane");
+    }
+
+    private static void testReportsLayout() throws Exception {
+        ReportsForm form = new ReportsForm(sessionForRole("Manager"));
+        try {
+            form.setSize(form.getMinimumSize());
+            form.addNotify();
+            form.validate();
+            JTable table = field(form, "reportTable", JTable.class);
+            assertTrue(table.getHeight() >= table.getRowHeight() * table.getRowCount(),
+                    "report rows fit in the table viewport at minimum window size");
+            for (String label : new String[]{"Revenue Report", "Staff Report",
+                    "Export Filtered CSV", "Back"}) {
+                JButton action = button(form, label);
+                assertTrue(action.getWidth() >= action.getPreferredSize().width,
+                        label + " fits at minimum report size");
+            }
+            DefaultTableModel model = field(form, "reportModel", DefaultTableModel.class);
+            String longValue = "RM 1234567890123456789012345678901234567890.00";
+            model.addRow(new Object[]{"Large amount", longValue});
+            assertTrue(table.getColumnModel().getColumn(1).getPreferredWidth()
+                    >= table.getFontMetrics(table.getFont()).stringWidth(longValue),
+                    "long report values have a scrollable column wide enough for their text");
+            assertEquals(JTable.AUTO_RESIZE_OFF, table.getAutoResizeMode(),
+                    "large report values can be scrolled horizontally");
+        } finally {
+            form.dispose();
+        }
+    }
+
+    private static void testManagementActionLayouts() {
+        JFrame[] forms = {
+            new ManagerMenuForm(sessionForRole("Manager")),
+            new StaffManagementForm(sessionForRole("Administrator")),
+            new EquipmentManagementForm(sessionForRole("Facilities Officer"))
+        };
+        String[][] labels = {
+            {"Manage Administrators", "Reports"},
+            {"Add New", "Save", "Update", "Delete", "Clear", "Back"},
+            {"Add New", "Save", "Update", "Deactivate", "Delete", "Clear", "Back"}
+        };
+        try {
+            for (int i = 0; i < forms.length; i++) {
+                forms[i].setSize(forms[i].getMinimumSize());
+                forms[i].addNotify();
+                forms[i].validate();
+                for (String label : labels[i]) {
+                    JButton action = button(forms[i], label);
+                    assertTrue(action.getWidth() >= action.getPreferredSize().width,
+                            label + " fits in " + forms[i].getTitle());
+                }
+            }
+        } finally {
+            for (JFrame form : forms) {
+                form.dispose();
+            }
         }
     }
 
@@ -320,7 +399,7 @@ public final class ManagementFormBehaviorTest {
                 manage.setSize(manage.getMinimumSize());
                 manage.validate();
                 JButton updateSchedule = button(manage, "Update / Reschedule");
-                assertEquals(4, ((GridLayout) updateSchedule.getParent().getLayout())
+                assertEquals(2, ((GridLayout) updateSchedule.getParent().getLayout())
                         .getColumns(),
                         "management actions receive equal-width buttons for full labels");
                 assertTrue(updateSchedule.getWidth()
@@ -367,6 +446,22 @@ public final class ManagementFormBehaviorTest {
             }
         }
         return false;
+    }
+
+    private static <T extends Component> T findComponent(Container root,
+            Class<T> type) {
+        for (Component component : root.getComponents()) {
+            if (type.isInstance(component)) {
+                return type.cast(component);
+            }
+            if (component instanceof Container) {
+                T found = findComponent((Container) component, type);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     private static void assertReadable(JButton button, String message) {

@@ -108,7 +108,16 @@ public class StudentMenuForm extends javax.swing.JFrame {
         navigation.add(btnRatingHistory);
         navigation.add(Box.createRigidArea(new Dimension(0, 4)));
         navigation.add(btnAttendance);
-        sidebar.add(navigation, BorderLayout.CENTER);
+        UiTheme.fitSidebarToNavigation(sidebar, navigation);
+        JScrollPane navigationScroll = new JScrollPane(navigation,
+                JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        sidebar.setPreferredSize(new Dimension(sidebar.getPreferredSize().width
+                + navigationScroll.getVerticalScrollBar().getPreferredSize().width, 0));
+        navigationScroll.setBorder(null);
+        navigationScroll.setOpaque(false);
+        navigationScroll.getViewport().setOpaque(false);
+        sidebar.add(navigationScroll, BorderLayout.CENTER);
 
         JPanel logoutPanel = new JPanel();
         logoutPanel.setOpaque(false);

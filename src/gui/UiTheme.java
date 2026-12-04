@@ -49,7 +49,7 @@ public final class UiTheme {
     }
 
     public static JButton createButton(String text, Color background) {
-        JButton button = new JButton(text);
+        JButton button = new TextSizedButton(text);
         button.setUI(new BasicButtonUI());
         configureButton(button, background, false);
         return button;
@@ -74,7 +74,7 @@ public final class UiTheme {
 
     public static JButton createSemanticButton(String text, Color background,
             Color foreground) {
-        JButton button = new JButton(text);
+        JButton button = new TextSizedButton(text);
         button.setUI(new BasicButtonUI());
         configureButton(button, background, foreground, false);
         return button;
@@ -111,11 +111,12 @@ public final class UiTheme {
     }
 
     public static JButton createNavigationButton(String text, Color background) {
-        JButton button = new JButton(text);
+        JButton button = new TextSizedButton(text);
         configureButton(button, background, background.equals(SIDEBAR));
         button.setHorizontalAlignment(javax.swing.SwingConstants.LEFT);
         button.setBorder(BorderFactory.createEmptyBorder(10, 16, 10, 16));
-        button.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
+        button.setMaximumSize(new Dimension(Integer.MAX_VALUE,
+                Math.max(44, button.getPreferredSize().height)));
         return button;
     }
 
@@ -135,6 +136,25 @@ public final class UiTheme {
                 + insets.left + insets.right + margin.left + margin.right + 8,
                 metrics.getHeight() + insets.top + insets.bottom
                         + margin.top + margin.bottom);
+    }
+
+    private static final class TextSizedButton extends JButton {
+        private TextSizedButton(String text) {
+            super(text);
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            Dimension preferred = super.getPreferredSize();
+            Dimension label = getButtonLabelSize(this);
+            return new Dimension(Math.max(preferred.width, label.width),
+                    Math.max(preferred.height, label.height));
+        }
+
+        @Override
+        public Dimension getMinimumSize() {
+            return getPreferredSize();
+        }
     }
 
     private static void configureButton(JButton button, Color background,
@@ -321,6 +341,12 @@ public final class UiTheme {
         JLabel valueLabel = new JLabel(value);
         valueLabel.setFont(new Font("Segoe UI", Font.BOLD, 28));
         valueLabel.setForeground(TEXT);
+        JScrollPane valueScroll = new JScrollPane(valueLabel,
+                JScrollPane.VERTICAL_SCROLLBAR_NEVER,
+                JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+        valueScroll.setBorder(null);
+        valueScroll.setOpaque(false);
+        valueScroll.getViewport().setOpaque(false);
 
         JLabel accentLabel = new JLabel(accent);
         accentLabel.setFont(new Font("Segoe UI", Font.PLAIN, 12));
@@ -329,7 +355,7 @@ public final class UiTheme {
         JPanel cardText = new JPanel(new BorderLayout());
         cardText.setOpaque(false);
         cardText.add(titleLabel, BorderLayout.NORTH);
-        cardText.add(valueLabel, BorderLayout.CENTER);
+        cardText.add(valueScroll, BorderLayout.CENTER);
         cardText.add(accentLabel, BorderLayout.SOUTH);
         card.add(cardText, BorderLayout.CENTER);
 

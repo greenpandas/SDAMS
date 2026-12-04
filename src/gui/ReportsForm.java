@@ -81,15 +81,15 @@ public class ReportsForm extends JFrame {
         filters.add(periodChoice);
         filters.add(monthChoice);
         filters.add(yearChoice);
-        root.add(filters, BorderLayout.CENTER);
-
         UiTheme.styleTable(reportTable);
+        reportTable.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        reportModel.addTableModelListener(event -> resizeReportColumns());
         JPanel results = new JPanel(new BorderLayout(0, 12));
         results.setOpaque(false);
         results.setBorder(BorderFactory.createEmptyBorder(0, 24, 20, 24));
         results.add(new JScrollPane(reportTable), BorderLayout.CENTER);
 
-        JPanel actions = new JPanel(new GridLayout(1, 3, 10, 10));
+        JPanel actions = new JPanel(new GridLayout(2, 2, 10, 10));
         actions.setOpaque(false);
         JButton revenueButton = UiTheme.createPrimaryButton("Revenue Report");
         JButton staffButton = UiTheme.createSecondaryButton("Staff Report");
@@ -99,7 +99,11 @@ public class ReportsForm extends JFrame {
         actions.add(exportButton);
         actions.add(backButton);
         results.add(actions, BorderLayout.SOUTH);
-        root.add(results, BorderLayout.SOUTH);
+        JPanel body = new JPanel(new BorderLayout());
+        body.setOpaque(false);
+        body.add(filters, BorderLayout.NORTH);
+        body.add(results, BorderLayout.CENTER);
+        root.add(body, BorderLayout.CENTER);
         setContentPane(root);
 
         periodChoice.addActionListener(event -> {
@@ -122,6 +126,21 @@ public class ReportsForm extends JFrame {
         staffButton.addActionListener(event -> showStaffReport());
         exportButton.addActionListener(event -> exportPaymentsCsv());
         backButton.addActionListener(event -> dispose());
+    }
+
+    private void resizeReportColumns() {
+        for (int column = 0; column < reportTable.getColumnCount(); column++) {
+            int width = reportTable.getFontMetrics(reportTable.getFont())
+                    .stringWidth(reportTable.getColumnName(column)) + 32;
+            for (int row = 0; row < reportModel.getRowCount(); row++) {
+                Object value = reportModel.getValueAt(row, column);
+                width = Math.max(width, reportTable.getFontMetrics(
+                        reportTable.getFont()).stringWidth(String.valueOf(value))
+                        + 32);
+            }
+            reportTable.getColumnModel().getColumn(column)
+                    .setPreferredWidth(Math.max(width, 180));
+        }
     }
 
     private void loadPeriodOptions() {
