@@ -20,6 +20,7 @@ public final class IdGenerator {
     private static final Path[] RECORD_FILES = {
         Paths.get("data", "users.txt"),
         Paths.get("data", "classes.txt"),
+        Paths.get("data", "payments.txt"),
         Paths.get("data", "equipment.txt"),
         Paths.get("data", "issues.txt")
     };

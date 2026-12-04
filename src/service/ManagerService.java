@@ -3,6 +3,7 @@ package service;
 import java.util.Scanner;
 import filehandling.FileManager;
 import model.User;
+import model.SessionContext;
 import java.util.ArrayList;
 import java.io.BufferedReader;
 import java.io.FileReader;
@@ -13,6 +14,14 @@ public class ManagerService {
         String name,
         String username,
         String password) {
+    return false;
+}
+
+    public boolean addAdministrator(SessionContext session, String adminId,
+        String name, String username, String password) {
+    if (!isAuthenticatedManager(session)) {
+        return false;
+    }
     if (adminId == null || name == null || username == null || password == null
             || adminId.trim().isEmpty() || name.trim().isEmpty()
             || username.trim().isEmpty() || password.isEmpty()
@@ -45,6 +54,14 @@ public class ManagerService {
         String name,
         String username,
         String password) {
+    return false;
+}
+
+    public boolean updateAdministrator(SessionContext session, String adminId,
+        String name, String username, String password) {
+    if (!isAuthenticatedManager(session)) {
+        return false;
+    }
     if (adminId == null || name == null || username == null || password == null
             || adminId.trim().isEmpty() || name.trim().isEmpty()
             || username.trim().isEmpty() || hasRecordDelimiter(adminId)
@@ -83,6 +100,13 @@ public class ManagerService {
 }
     public boolean deleteAdministrator(
         String adminId) {
+    return false;
+}
+
+    public boolean deleteAdministrator(SessionContext session, String adminId) {
+    if (!isAuthenticatedManager(session)) {
+        return false;
+    }
 
     FileManager fileManager =
             new FileManager();
@@ -107,6 +131,17 @@ public class ManagerService {
     private boolean hasRecordDelimiter(String value) {
         return value.contains(",") || value.contains("\n")
                 || value.contains("\r");
+    }
+
+    private boolean isAuthenticatedManager(SessionContext session) {
+        if (session == null || !session.hasRole("Manager")
+                || session.getUserId().trim().isEmpty()) {
+            return false;
+        }
+        return new FileManager().readUsers().stream()
+                .anyMatch(user -> "Manager".equalsIgnoreCase(user.getRole())
+                        && user.getUserId().equalsIgnoreCase(session.getUserId())
+                        && user.getName().equals(session.getFullName()));
     }
 
     public void addAdministrator() {

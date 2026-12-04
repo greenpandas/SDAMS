@@ -24,6 +24,7 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableRowSorter;
 import model.Attendance;
 import model.ClassSchedule;
+import model.SessionContext;
 import service.AttendanceService;
 import service.DropdownService;
 
@@ -31,6 +32,7 @@ public final class AttendanceTableDialog extends JDialog {
 
     private final String studentId;
     private final boolean studentView;
+    private final SessionContext session;
     private final AttendanceService attendanceService = new AttendanceService();
     private final DropdownService lookups = new DropdownService();
     private final JTextField search = new JTextField();
@@ -56,8 +58,15 @@ public final class AttendanceTableDialog extends JDialog {
 
     public AttendanceTableDialog(JFrame owner, String studentId,
             boolean studentView) {
+        this(owner, new SessionContext("", "", ""), studentId, studentView);
+    }
+
+    public AttendanceTableDialog(JFrame owner, SessionContext session,
+            String studentId, boolean studentView) {
         super(owner, studentView ? "My Attendance History" : "Attendance Records", true);
-        this.studentId = studentId;
+        this.session = session;
+        this.studentId = studentView && session != null
+                ? session.getUserId() : studentId;
         this.studentView = studentView;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         setSize(1100, 620);
@@ -238,7 +247,7 @@ public final class AttendanceTableDialog extends JDialog {
                     "Attendance", JOptionPane.WARNING_MESSAGE);
             return;
         }
-        if (!attendanceService.recordAttendance(selectedStudent.getId(),
+        if (!attendanceService.recordAttendance(session, selectedStudent.getId(),
                 schedule.getClassId(), schedule.getDate().toString(),
                 String.valueOf(attendanceStatus.getSelectedItem()))) {
             JOptionPane.showMessageDialog(this,
@@ -267,8 +276,13 @@ public final class AttendanceTableDialog extends JDialog {
         String classId = selectedClass == null ? "" : selectedClass.getId();
         String selectedStudentId = studentView ? studentId
                 : selectedStudent == null ? "" : selectedStudent.getId();
-        List<Attendance> entries = attendanceService.getAttendance(
-                selectedStudentId, classId, dates[0], dates[1]);
+        List<Attendance> entries;
+        try {
+            entries = attendanceService.getAttendance(
+                    session, selectedStudentId, classId, dates[0], dates[1]);
+        } catch (IllegalArgumentException ex) {
+            entries = java.util.Collections.emptyList();
+        }
         for (Attendance entry : entries) {
             String studentName = lookups.getStudentName(entry.getStudentId());
             ClassSchedule schedule = entry.getClassId().isEmpty()
@@ -343,8 +357,10 @@ public final class AttendanceTableDialog extends JDialog {
         if (studentView) {
             summary.setText(String.format(java.util.Locale.ROOT,
                     "This week: %.1f%%  |  This month: %.1f%%  |  Visible records: %d",
-                    attendanceService.weeklyPercentage(studentId, LocalDate.now()),
-                    attendanceService.monthlyPercentage(studentId, YearMonth.now()),
+                    attendanceService.weeklyPercentage(
+                            session, studentId, LocalDate.now()),
+                    attendanceService.monthlyPercentage(
+                            session, studentId, YearMonth.now()),
                     visible));
         } else {
             double percentage = visible == 0 ? 0 : attended * 100.0 / visible;
@@ -379,7 +395,7 @@ public final class AttendanceTableDialog extends JDialog {
         if (choice == null) {
             return;
         }
-        if (attendanceService.correctAttendance(student, classId, date,
+        if (attendanceService.correctAttendance(session, student, classId, date,
                 String.valueOf(choice))) {
             reload();
         } else {

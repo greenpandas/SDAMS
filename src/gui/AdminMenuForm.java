@@ -10,11 +10,19 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import model.SessionContext;
 import model.User;
 
 public class AdminMenuForm extends javax.swing.JFrame {
 
+    private final SessionContext session;
+
     public AdminMenuForm() {
+        this(null);
+    }
+
+    public AdminMenuForm(SessionContext session) {
+        this.session = session;
         UiTheme.applyDefaults();
         initComponents();
         setTitle("SDAMS - Administrator Dashboard");
@@ -36,7 +44,7 @@ public class AdminMenuForm extends javax.swing.JFrame {
         javax.swing.JButton btnOverview = UiTheme.createNavigationButton("Overview");
         javax.swing.JButton btnManageStudents = UiTheme.createNavigationButton("Manage Students");
         javax.swing.JButton btnPayments = UiTheme.createNavigationButton("Payments");
-        javax.swing.JButton btnStaff = UiTheme.createNavigationButton("View Staff");
+        javax.swing.JButton btnStaff = UiTheme.createNavigationButton("Manage Staff");
         javax.swing.JButton btnLogout = UiTheme.createNavigationButton(
                 "Logout", UiTheme.DANGER);
 
@@ -87,7 +95,7 @@ public class AdminMenuForm extends javax.swing.JFrame {
         content.add(cards, BorderLayout.NORTH);
         content.add(UiTheme.createRecentTablePanel("Recent Payments",
                 "data/payments.txt",
-                new String[]{"Student ID", "Amount", "Payment Date"}),
+                new String[]{"Payment ID", "Student ID", "Amount"}),
                 BorderLayout.CENTER);
 
         root.add(sidebar, BorderLayout.WEST);
@@ -95,19 +103,19 @@ public class AdminMenuForm extends javax.swing.JFrame {
         setContentPane(root);
 
         btnManageStudents.addActionListener(evt -> {
-            new StudentManagementForm().setVisible(true);
+            new StudentManagementForm(session).setVisible(true);
             dispose();
         });
         btnOverview.addActionListener(evt -> {
-            AdminMenuForm refreshed = new AdminMenuForm();
+            AdminMenuForm refreshed = new AdminMenuForm(session);
             refreshed.setBounds(getBounds());
             refreshed.setVisible(true);
             dispose();
         });
         btnPayments.addActionListener(evt
-                -> new PaymentManagementForm().setVisible(true));
+                -> new PaymentManagementForm(session).setVisible(true));
         btnStaff.addActionListener(evt
-                -> new StaffViewForm().setVisible(true));
+                -> new StaffManagementForm(session).setVisible(true));
         btnLogout.addActionListener(evt -> {
             if (JOptionPane.showConfirmDialog(this,
                     "Are you sure you want to log out?", "Logout",

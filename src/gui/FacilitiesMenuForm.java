@@ -11,12 +11,10 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
-import javax.swing.JTextField;
 import javax.swing.table.DefaultTableModel;
 import model.FacilityIssue;
-import service.DropdownService;
 import service.FacilitiesService;
-import service.IdGenerator;
+import service.EquipmentService;
 
 public class FacilitiesMenuForm extends javax.swing.JFrame {
 
@@ -39,8 +37,10 @@ public class FacilitiesMenuForm extends javax.swing.JFrame {
         navigation.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
 
         javax.swing.JButton btnOverview = UiTheme.createLargeNavigationButton("Overview");
-        javax.swing.JButton btnEquipment = UiTheme.createLargeNavigationButton("Equipment");
-        javax.swing.JButton btnAddEquipment = UiTheme.createLargeNavigationButton("Add Equipment");
+        javax.swing.JButton btnEquipment =
+                UiTheme.createLargeNavigationButton("Equipment Management");
+        javax.swing.JButton btnStockReport =
+                UiTheme.createLargeNavigationButton("Stock Report");
         javax.swing.JButton btnIssues = UiTheme.createLargeNavigationButton("Facility Issues");
         javax.swing.JButton btnLogout = UiTheme.createLargeNavigationButton(
                 "Logout", UiTheme.DANGER);
@@ -48,7 +48,7 @@ public class FacilitiesMenuForm extends javax.swing.JFrame {
         navigation.add(Box.createRigidArea(new Dimension(0, 4)));
         navigation.add(btnEquipment);
         navigation.add(Box.createRigidArea(new Dimension(0, 4)));
-        navigation.add(btnAddEquipment);
+        navigation.add(btnStockReport);
         navigation.add(Box.createRigidArea(new Dimension(0, 4)));
         navigation.add(btnIssues);
         UiTheme.fitSidebarToNavigation(sidebar, navigation);
@@ -71,7 +71,7 @@ public class FacilitiesMenuForm extends javax.swing.JFrame {
         cards.setOpaque(false);
         cards.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
         cards.add(UiTheme.createStatCard("Total Equipment",
-                String.valueOf(UiTheme.countLines("data/equipment.txt")),
+                String.valueOf(new EquipmentService().getAll().size()),
                 "Equipment records"));
         cards.add(UiTheme.createStatCard("Open Issues",
                 String.valueOf(new FacilitiesService()
@@ -86,8 +86,10 @@ public class FacilitiesMenuForm extends javax.swing.JFrame {
         root.add(content, BorderLayout.CENTER);
         setContentPane(root);
 
-        btnEquipment.addActionListener(evt -> showEquipmentRecords());
-        btnAddEquipment.addActionListener(evt -> showAddEquipmentDialog());
+        btnEquipment.addActionListener(evt ->
+                new EquipmentManagementForm().setVisible(true));
+        btnStockReport.addActionListener(evt ->
+                new EquipmentStockReportForm().setVisible(true));
         btnIssues.addActionListener(evt -> new FacilityIssueDialog(this).setVisible(true));
         btnOverview.addActionListener(evt -> {
             FacilitiesMenuForm refreshed = new FacilitiesMenuForm();
@@ -140,68 +142,6 @@ public class FacilitiesMenuForm extends javax.swing.JFrame {
             panel.add(empty, BorderLayout.SOUTH);
         }
         return panel;
-    }
-
-    private void showEquipmentRecords() {
-        DefaultTableModel model = new DefaultTableModel(
-                new Object[]{"Equipment"}, 0) {
-            @Override
-            public boolean isCellEditable(int row, int column) {
-                return false;
-            }
-        };
-        for (gui.ComboItem equipment : new DropdownService().getEquipmentOptions()) {
-            model.addRow(new Object[]{equipment.toString()});
-        }
-        JTable table = new JTable(model);
-        UiTheme.styleTable(table);
-        JOptionPane.showMessageDialog(this, new JScrollPane(table),
-                "Equipment Records", JOptionPane.INFORMATION_MESSAGE);
-    }
-
-    private void showAddEquipmentDialog() {
-        JTextField equipmentId = new JTextField();
-        equipmentId.setEditable(false);
-        JTextField equipmentName = new JTextField();
-        UiTheme.styleField(equipmentId);
-        UiTheme.styleField(equipmentName);
-        try {
-            equipmentId.setText(IdGenerator.nextId("E"));
-        } catch (IllegalStateException ex) {
-            JOptionPane.showMessageDialog(this,
-                    "An equipment ID could not be generated. Check that the data folder is writable.",
-                    "ID Generation Failed", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
-        JPanel form = new JPanel(new GridLayout(0, 2, 10, 8));
-        form.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        form.add(new JLabel("Equipment ID"));
-        form.add(equipmentId);
-        form.add(new JLabel("Equipment Name"));
-        form.add(equipmentName);
-        if (JOptionPane.showConfirmDialog(this, form, "Add Equipment",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
-                == JOptionPane.OK_OPTION) {
-            boolean saved;
-            try {
-                saved = new FacilitiesService().addEquipment(
-                        equipmentId.getText(), equipmentName.getText());
-            } catch (IllegalStateException | IllegalArgumentException ex) {
-                JOptionPane.showMessageDialog(this,
-                        "Equipment could not be added: " + ex.getMessage(),
-                        "Equipment", JOptionPane.ERROR_MESSAGE);
-                return;
-            }
-            if (saved) {
-                JOptionPane.showMessageDialog(this, "Equipment added successfully.",
-                        "Equipment", JOptionPane.INFORMATION_MESSAGE);
-                refreshDashboard();
-            } else {
-                JOptionPane.showMessageDialog(this,
-                        "Equipment ID already exists or input is invalid.",
-                        "Equipment", JOptionPane.ERROR_MESSAGE);
-            }
-        }
     }
 
     private void refreshDashboard() {

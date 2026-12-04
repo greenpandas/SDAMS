@@ -14,8 +14,11 @@ import java.util.Map;
 import java.util.Set;
 import gui.ComboItem;
 import model.ClassSchedule;
+import model.Equipment;
 import model.FacilityIssue;
 import model.Rating;
+import model.SessionContext;
+import model.User;
 
 public final class WorkflowServicesTest {
 
@@ -73,21 +76,28 @@ public final class WorkflowServicesTest {
 
     private static void runTests(Path data) throws Exception {
         Files.createDirectories(data);
+        Files.writeString(data.resolve("payments.txt"), "",
+                StandardCharsets.UTF_8);
         Files.writeString(data.resolve("users.txt"),
                 "S001,student,pw,Ada Student,Student\n"
                 + "S002,student2,pw,Bea Student,Student\n"
                 + "INS001,instructor,pw,Sam Instructor,Instructor\n"
-                + "FAC001,facilities,pw,Lee Facilities,Facilities Officer\n",
+                + "FAC001,facilities,pw,Lee Facilities,Facilities Officer\n"
+                + "ADM001,admin,pw,Aria Administrator,Administrator\n"
+                + "MGR001,manager,pw,Mei Manager,Manager\n"
+                + "ATT001,attendance,pw,Adi Attendance,Attendance Officer\n",
                 StandardCharsets.UTF_8);
         LocalDate tomorrow = LocalDate.now().plusDays(1);
         LocalDate later = LocalDate.now().plusDays(2);
         Files.writeString(data.resolve("classes.txt"),
-                "C001,Karate - Beginner," + tomorrow + ",18:00,INS001,60,Scheduled\n",
+                "C001,Karate - Beginner," + tomorrow
+                + ",18:00,INS001,60,Scheduled,1\n",
                 StandardCharsets.UTF_8);
         Files.writeString(data.resolve("bookings.txt"),
                 "S001,C001,Booked\n", StandardCharsets.UTF_8);
         List<ComboItem> studentBookings = new DropdownService()
-                .getStudentBookingOptions("S001");
+                .getStudentBookingOptions(new SessionContext(
+                        "S001", "Ada Student", "Student"));
         assertEquals(1, studentBookings.size(),
                 "student booking lookup returns only that student's records");
         assertTrue(studentBookings.get(0).toString().contains("Sam Instructor")
@@ -103,14 +113,16 @@ public final class WorkflowServicesTest {
         Files.writeString(data.resolve("id-sequences.txt"), "CLS,0\nI,0\n",
                 StandardCharsets.UTF_8);
         List<ComboItem> eligibleRatings = new DropdownService()
-                .getEligibleRatingOptions("S001");
+                .getEligibleRatingOptions(new SessionContext(
+                        "S001", "Ada Student", "Student"));
         assertEquals(1, eligibleRatings.size(),
                 "booked classes are eligible for rating");
         assertTrue(eligibleRatings.get(0).toString().contains("Sam Instructor")
                 && eligibleRatings.get(0).toString().contains("Karate - Beginner")
                 && !eligibleRatings.get(0).toString().contains("INS001"),
                 "rating dropdown labels use instructor and class names");
-        InstructorService schedules = new InstructorService("INS001");
+        InstructorService schedules = new InstructorService(new SessionContext(
+                "INS001", "Sam Instructor", "Instructor"));
         List<LocalTime> todaySlots = InstructorService.getAvailableSlots(LocalDate.now());
         LocalTime earliest = LocalTime.now().plusMinutes(30);
         for (LocalTime slot : todaySlots) {
@@ -182,32 +194,86 @@ public final class WorkflowServicesTest {
                 "scheduled class can be completed");
 
         StudentService students = new StudentService();
-        assertTrue(students.submitRating("S001", "INS001", "C001", "5"),
+        assertTrue(students.submitRating(new SessionContext(
+                "S001", "Ada Student", "Student"),
+                "INS001", "C001", "5"),
                 "eligible student can submit class-linked instructor rating");
-        assertTrue(!students.submitRating("S001", "INS001", "C001", "4"),
+        assertTrue(!students.submitRating(new SessionContext(
+                "S001", "Ada Student", "Student"),
+                "INS001", "C001", "4"),
                 "duplicate rating for the same class is rejected");
-        List<Rating> ratings = new RatingService().getRatings("INS001", "");
+        List<Rating> ratings = new RatingService().getRatings(
+                new SessionContext("INS001", "Sam Instructor", "Instructor"), "");
         assertEquals(1, ratings.size(), "ratings are instructor-scoped");
         assertEquals("C001", ratings.get(0).getClassId(),
                 "rating keeps its class link");
-        assertEquals(5.0, new RatingService().average("INS001"),
+        assertEquals(5.0, new RatingService().average(
+                new SessionContext("INS001", "Sam Instructor", "Instructor")),
                 "instructor average is calculated");
+        Files.writeString(data.resolve("ratings.txt"),
+                Files.readString(data.resolve("ratings.txt"), StandardCharsets.UTF_8)
+                + "S001,INS001,C001,4,2000-01-01T10:00\n"
+                + "S002,INS001,C001,3,2000-01-01T10:00\n",
+                StandardCharsets.UTF_8);
+        User studentContext = new User(
+                "S001", "student", "pw", "Ada Student", "Student");
+        List<Rating> studentHistory =
+                new RatingService().getStudentRatings(studentContext);
+        assertEquals(2, studentHistory.size(),
+                "student rating history is scoped to the requested student");
+        assertTrue(studentHistory.stream()
+                .allMatch(rating -> rating.getStudentId().equals("S001")),
+                "student rating history does not expose another student's rating");
+        assertTrue(studentHistory.get(0).getRatedAt()
+                .isAfter(studentHistory.get(1).getRatedAt()),
+                "student rating history is ordered most recent first");
+        boolean unauthorizedRatingHistory = false;
+        try {
+            new RatingService().getStudentRatings(new User(
+                    "S001", "instructor", "pw", "Ada Student", "Instructor"));
+        } catch (IllegalArgumentException ex) {
+            unauthorizedRatingHistory = ex.getMessage().contains(
+                    "not authorised");
+        }
+        assertTrue(unauthorizedRatingHistory,
+                "non-student sessions cannot read student rating history");
 
         AttendanceService attendance = new AttendanceService();
-        assertTrue(attendance.recordAttendance("S001", "C001",
+        SessionContext attendanceSession = new SessionContext(
+                "ATT001", "Adi Attendance", "Attendance Officer");
+        assertTrue(attendance.recordAttendance(attendanceSession, "S001", "C001",
                 tomorrow.toString(), "Present"),
                 "booked student attendance should be recorded");
-        assertTrue(!attendance.recordAttendance("S001", "C001",
+        assertTrue(!attendance.recordAttendance(attendanceSession, "S001", "C001",
                 tomorrow.toString(), "Absent"),
                 "duplicate session attendance is rejected");
-        assertTrue(attendance.correctAttendance("S001", "C001",
+        assertTrue(attendance.correctAttendance(attendanceSession, "S001", "C001",
                 tomorrow.toString(), "Late"),
                 "existing attendance can be corrected");
-        assertEquals(100.0, attendance.weeklyPercentage("S001", tomorrow),
+        assertEquals(100.0, attendance.weeklyPercentage(
+                attendanceSession, "S001", tomorrow),
                 "late attendance counts in weekly percentage");
-        assertEquals(100.0, attendance.monthlyPercentage("S001",
+        assertEquals(100.0, attendance.monthlyPercentage(
+                attendanceSession, "S001",
                 java.time.YearMonth.from(tomorrow)),
                 "late attendance counts in monthly percentage");
+        SessionContext attendanceStudent = new SessionContext(
+                "S001", "Ada Student", "Student");
+        assertTrue(attendance.getAttendance(attendanceStudent,
+                "S001", null, tomorrow, tomorrow).size() > 0,
+                "students can view their own attendance records");
+        boolean unauthorizedAttendanceRead = false;
+        try {
+            attendance.getAttendance(attendanceStudent,
+                    "S002", null, tomorrow, tomorrow);
+        } catch (IllegalArgumentException ex) {
+            unauthorizedAttendanceRead = ex.getMessage().contains("not authorised");
+        }
+        assertTrue(unauthorizedAttendanceRead,
+                "students cannot view another student's attendance");
+        assertTrue(!attendance.recordAttendance(attendanceStudent, "S001",
+                "C002", tomorrow.toString(), "Present"),
+                "students cannot record attendance");
         Files.writeString(data.resolve("classes.txt"),
                 Files.readString(data.resolve("classes.txt"), StandardCharsets.UTF_8)
                 + "C002,Judo - Fundamentals," + tomorrow
@@ -215,7 +281,7 @@ public final class WorkflowServicesTest {
         Files.writeString(data.resolve("bookings.txt"),
                 Files.readString(data.resolve("bookings.txt"), StandardCharsets.UTF_8)
                 + "S001,C002,Booked\n", StandardCharsets.UTF_8);
-        assertTrue(attendance.recordAttendance("S001", "C002",
+        assertTrue(attendance.recordAttendance(attendanceSession, "S001", "C002",
                 tomorrow.toString(), "Absent"),
                 "separate booked sessions on the same date can be recorded");
         Files.writeString(data.resolve("classes.txt"),
@@ -225,7 +291,7 @@ public final class WorkflowServicesTest {
         Files.writeString(data.resolve("bookings.txt"),
                 Files.readString(data.resolve("bookings.txt"), StandardCharsets.UTF_8)
                 + "S001,C003,Booked\n", StandardCharsets.UTF_8);
-        assertTrue(!attendance.recordAttendance("S001", "C003",
+        assertTrue(!attendance.recordAttendance(attendanceSession, "S001", "C003",
                 tomorrow.toString(), "Present"),
                 "attendance cannot be recorded for a cancelled class");
 
@@ -286,9 +352,204 @@ public final class WorkflowServicesTest {
         assertEquals(1, facilities.getIssues(FacilityIssue.OPEN, "mat").size(),
                 "issue list supports status and text filtering");
 
+        BookingService bookings = new BookingService();
+        assertEquals(0, bookings.getRemainingPlaces("C001"),
+                "active bookings consume the class capacity");
+        assertTrue(!bookings.bookClass(new SessionContext(
+                "S002", "Bea Student", "Student"), "C001"),
+                "a full class rejects a new booking");
+        Files.writeString(data.resolve("classes.txt"),
+                Files.readString(data.resolve("classes.txt"), StandardCharsets.UTF_8)
+                + "C004,Judo - Fundamentals," + later
+                + ",18:00,INS001,60,Scheduled,1\n"
+                + "C005,Taekwondo - Beginner," + tomorrow
+                + ",20:00,INS001,60,Scheduled,5\n",
+                StandardCharsets.UTF_8);
+        assertTrue(new DropdownService().getReschedulableClassOptions(
+                new SessionContext("S001", "Ada Student", "Student"),
+                "C001").stream()
+                .anyMatch(item -> "C004".equals(item.getId())),
+                "eligible rescheduling classes include available sessions");
+        assertTrue(new DropdownService().getReschedulableClassOptions(
+                new SessionContext("S001", "Ada Student", "Student"),
+                "C001").stream()
+                .noneMatch(item -> "C005".equals(item.getId())),
+                "rescheduling excludes sessions that overlap another booking");
+        assertTrue(bookings.rescheduleBooking(new SessionContext(
+                "S001", "Ada Student", "Student"), "C001", "C004"),
+                "rescheduling atomically replaces an active booking");
+        List<String> rescheduledRows = Files.readAllLines(data.resolve("bookings.txt"));
+        assertTrue(rescheduledRows.contains("S001,C001,Rescheduled"),
+                "rescheduling preserves the original booking as history");
+        assertTrue(rescheduledRows.contains("S001,C004,Booked"),
+                "rescheduling creates an active replacement booking");
+        assertEquals(0, bookings.getRemainingPlaces("C004"),
+                "a replacement booking consumes the destination capacity");
+
+        EquipmentService inventory = new EquipmentService();
+        Equipment heavyBag = inventory.add("Heavy Bag", "Training Equipment",
+                4, "Good", "Dojo A", 2);
+        assertTrue(heavyBag.getEquipmentId().matches("E\\d{3,}"),
+                "equipment identifiers are generated automatically");
+        assertEquals("In Stock", heavyBag.getStockStatus(),
+                "stock above reorder level is In Stock");
+        assertTrue(inventory.update(new Equipment(heavyBag.getEquipmentId(),
+                heavyBag.getName(), heavyBag.getCategory(), 2, "Good",
+                heavyBag.getLocation(), 2, heavyBag.getLastUpdated(), true)),
+                "equipment quantities and condition can be updated");
+        assertEquals("Low Stock",
+                inventory.find(heavyBag.getEquipmentId()).getStockStatus(),
+                "stock at the reorder level is Low Stock");
+        assertTrue(inventory.update(new Equipment(heavyBag.getEquipmentId(),
+                heavyBag.getName(), heavyBag.getCategory(), 0, "Damaged",
+                heavyBag.getLocation(), 2, heavyBag.getLastUpdated(), true)),
+                "equipment can be updated to zero quantity and damaged condition");
+        assertEquals("Out of Stock",
+                inventory.find(heavyBag.getEquipmentId()).getStockStatus(),
+                "zero quantity is Out of Stock");
+        FacilitiesService equipmentIssues = new FacilitiesService();
+        assertTrue(equipmentIssues.addIssue("I002", "Torn heavy bag",
+                "Equipment", "High", "Facilities Officer", LocalDate.now(),
+                heavyBag.getEquipmentId()),
+                "facility issues can reference inventory equipment");
+        assertTrue(inventory.isReferencedByIssue(heavyBag.getEquipmentId()),
+                "equipment issue references are detected");
+        assertTrue(!inventory.delete(heavyBag.getEquipmentId()),
+                "equipment referenced by an issue cannot be deleted");
+        assertTrue(inventory.deactivate(heavyBag.getEquipmentId()),
+                "referenced equipment can be deactivated instead of deleted");
+        assertTrue(!inventory.find(heavyBag.getEquipmentId()).isActive(),
+                "deactivation is persisted");
+
+        StaffManagementService staffService = new StaffManagementService();
+        SessionContext adminSession = SessionContext.fromUser(new User(
+                "ADM001", "admin", "pw", "Aria Administrator", "Administrator"));
+        User newInstructor = staffService.add(adminSession, "Instructor",
+                "Nadia Instructor", "nadia.instructor", "coursework-pass",
+                "Karate");
+        assertTrue(newInstructor.getUserId().matches("INS\\d{3,}"),
+                "instructor IDs are generated with the INS prefix");
+        assertEquals("Karate", new DropdownService()
+                .getInstructorSpecialisation(newInstructor.getUserId()),
+                "instructor specialisation is saved to its profile file");
+        assertTrue(staffService.update(adminSession, newInstructor.getUserId(),
+                "Nadia Tan", "nadia.tan", "", "Taekwondo"),
+                "staff updates retain the generated ID and allow password preservation");
+        User updatedInstructor = staffService.getStaff(adminSession).stream()
+                .filter(item -> item.getUserId().equals(newInstructor.getUserId()))
+                .findFirst().orElseThrow(AssertionError::new);
+        assertEquals("coursework-pass", updatedInstructor.getPassword(),
+                "blank update password preserves the existing credential");
+        assertEquals(newInstructor.getUserId(), updatedInstructor.getUserId(),
+                "staff updates preserve the generated ID");
+        assertEquals("Taekwondo", new DropdownService()
+                .getInstructorSpecialisation(newInstructor.getUserId()),
+                "updating an instructor synchronizes the profile file");
+        assertTrue(staffService.delete(adminSession, newInstructor.getUserId()),
+                "unreferenced instructors can be deleted");
+
+        User newFacilitiesOfficer = staffService.add(adminSession,
+                "Facilities Officer",
+                "Farah Officer", "farah.officer", "coursework-pass", "");
+        assertTrue(newFacilitiesOfficer.getUserId().matches("FAC\\d{3,}"),
+                "facilities officer IDs are generated with the FAC prefix");
+        assertTrue(new FacilitiesService().addIssue("I003", "INS001",
+                "Sam Instructor", "Plumbing", "Water leak in studio",
+                "", "Studio 2", "High", LocalDate.now(), FacilityIssue.OPEN,
+                newFacilitiesOfficer.getUserId(), "", null),
+                "facility issues can be assigned to new facilities officers");
+        FacilitiesService instructorIssues = new FacilitiesService();
+        SessionContext instructorSession = new SessionContext(
+                "INS001", "Sam Instructor", "Instructor");
+        assertTrue(instructorIssues.createInstructorIssue(instructorSession,
+                "Safety", "Loose mat edge", "", "Main Hall", "High"),
+                "instructors can create issues scoped to their account");
+        FacilityIssue ownIssue = instructorIssues.getInstructorIssues(
+                instructorSession, "").stream()
+                .filter(issue -> "Loose mat edge".equals(issue.getDescription()))
+                .findFirst().orElseThrow(AssertionError::new);
+        assertTrue(instructorIssues.updateInstructorIssue(instructorSession,
+                ownIssue.getIssueId(), "Safety", "Mat edge secured", "",
+                "Main Hall", "Medium"),
+                "instructors can update their own open issue");
+        assertTrue(instructorIssues.withdrawInstructorIssue(
+                instructorSession, ownIssue.getIssueId()),
+                "instructors can withdraw their own unassigned open issue");
+        assertTrue(!instructorIssues.updateInstructorIssue(instructorSession,
+                "I003", "Plumbing", "Changed assigned issue", "",
+                "Studio 2", "High"),
+                "instructors cannot update issues after assignment");
+        boolean unauthorizedIssueQuery = false;
+        try {
+            instructorIssues.getInstructorIssues(
+                    new SessionContext("S001", "Ada Student", "Student"), "");
+        } catch (IllegalArgumentException ex) {
+            unauthorizedIssueQuery = ex.getMessage().contains("not authorised");
+        }
+        assertTrue(unauthorizedIssueQuery,
+                "students cannot query instructor issue records");
+        assertTrue(staffService.deletionRestriction(adminSession,
+                newFacilitiesOfficer.getUserId()).contains("unresolved issues"),
+                "assigned officers cannot be deleted while issues are unresolved");
+        StudentService studentManagement = new StudentService();
+        assertTrue(studentManagement.deletionRestriction(
+                adminSession, "S001").contains("operational history"),
+                "students with operational records cannot be deleted");
+        assertTrue(!studentManagement.addStudent(
+                SessionContext.fromUser(new User("MGR001", "manager", "pw",
+                        "Mei Manager", "Manager")),
+                "S099", "Unauthorised", "unauthorised", "pw"),
+                "Managers cannot perform Administrator-only Student management");
+
+        PaymentService paymentService = new PaymentService();
+        User studentSession = new User("S001", "student", "pw",
+                "Ada Student", "Student");
+        assertTrue(paymentService.addStudentPayment(
+                SessionContext.fromUser(studentSession), "Membership", "",
+                "45.25", LocalDate.now().toString(), "Card", "Receipt 102"),
+                "a student can record a valid payment against their own account");
+        List<model.Payment> studentPayments = paymentService.getStudentPayments(
+                SessionContext.fromUser(studentSession));
+        assertEquals(1, studentPayments.size(),
+                "student payment history is scoped to the logged-in student");
+        assertTrue(studentPayments.get(0).getPaymentId().startsWith("PAY"),
+                "payments receive generated IDs");
+        assertTrue(!paymentService.addStudentPayment(
+                SessionContext.fromUser(studentSession), "Class Fee", "",
+                "15.00", LocalDate.now().toString(), "Cash", ""),
+                "class fees require a valid class selection");
+        assertTrue(!paymentService.addStudentPayment(
+                SessionContext.fromUser(new User("S002", "student2", "pw",
+                        "Ada Student", "Student")),
+                "Membership", "", "20.00", LocalDate.now().toString(),
+                "Cash", ""),
+                "payment submission rejects a session that does not match the account");
+        RevenueReportService revenueReports = new RevenueReportService();
+        SessionContext managerSession = SessionContext.fromUser(new User(
+                "MGR001", "manager", "pw", "Mei Manager", "Manager"));
+        model.RevenueReport monthlyReport = revenueReports.createReport(
+                managerSession, "Monthly", LocalDate.now().getMonthValue(),
+                LocalDate.now().getYear());
+        assertEquals(1, monthlyReport.getPaymentCount(),
+                "monthly revenue filters transactions by payment date");
+        assertEquals("45.25", monthlyReport.getTotalRevenue().toPlainString(),
+                "revenue totals use exact decimal arithmetic");
+        assertTrue(monthlyReport.getRegistrationCount() > 0,
+                "period report counts booked registrations for the class date");
+        Path exportedReport = revenueReports.exportCsv(managerSession,
+                "Monthly", LocalDate.now().getMonthValue(),
+                LocalDate.now().getYear());
+        assertEquals(2, Files.readAllLines(exportedReport).size(),
+                "filtered CSV contains its header and only matching payments");
+
         String originalUsers = Files.readString(data.resolve("users.txt"),
                 StandardCharsets.UTF_8);
         String originalPayments = Files.readString(data.resolve("payments.txt"),
+                StandardCharsets.UTF_8);
+        Path backupDirectory = data.resolve("backups");
+        String legacyPayment = "S002,12.50," + LocalDate.now().minusDays(2);
+        Files.writeString(data.resolve("payments.txt"),
+                originalPayments + legacyPayment + System.lineSeparator(),
                 StandardCharsets.UTF_8);
         LocalDate legacyDate = LocalDate.now().minusDays(1);
         Files.writeString(data.resolve("classes.txt"),
@@ -313,7 +574,21 @@ public final class WorkflowServicesTest {
                 + "S002," + legacyDate + ",Absent\n", StandardCharsets.UTF_8);
         Files.writeString(data.resolve("issues.txt"), "I009,Old issue\n",
                 StandardCharsets.UTF_8);
+        Files.writeString(data.resolve("equipment.txt"), "E090,Heavy Bag\n",
+                StandardCharsets.UTF_8);
         new DataMigrationService().migrateLegacyFiles();
+        assertEquals(3, Files.readAllLines(data.resolve("classes.txt")).size(),
+                "schema migration does not seed demo schedules");
+        Equipment migratedEquipment = new EquipmentService().find("E090");
+        assertEquals("Other", migratedEquipment.getCategory(),
+                "legacy equipment receives a safe category default");
+        assertEquals(0, migratedEquipment.getQuantity(),
+                "legacy equipment receives a safe quantity default");
+        assertEquals("Good", migratedEquipment.getCondition(),
+                "legacy equipment receives a safe condition default");
+        assertEquals("Not specified", migratedEquipment.getLocation(),
+                "legacy equipment receives a safe location default");
+        new DataMigrationService().seedDemoData();
         List<String> migratedClasses = Files.readAllLines(data.resolve("classes.txt"));
         String[] migratedLegacyClass = migratedClasses.stream()
                 .filter(line -> line.startsWith("C009,"))
@@ -337,7 +612,8 @@ public final class WorkflowServicesTest {
                         && !date.isAfter(LocalDate.now().plusDays(7));
             }).count();
             assertTrue(upcoming >= 2,
-                    "migration seeds two upcoming " + discipline + " schedules");
+                    "explicit demo seeding adds two upcoming "
+                    + discipline + " schedules");
         }
         assertTrue(Files.readAllLines(data.resolve("ratings.txt")).stream()
                 .anyMatch(line -> line.startsWith("S001,INS001,,4,")),
@@ -426,9 +702,18 @@ public final class WorkflowServicesTest {
                 "re-running migration preserves attendance");
         assertEquals(originalUsers, Files.readString(data.resolve("users.txt"),
                 StandardCharsets.UTF_8), "migration does not modify user credentials");
-        assertEquals(originalPayments, Files.readString(data.resolve("payments.txt"),
-                StandardCharsets.UTF_8), "migration does not modify payments");
-        Path backupDirectory = data.resolve("backups");
+        List<String> migratedPayments = Files.readAllLines(
+                data.resolve("payments.txt"), StandardCharsets.UTF_8);
+        assertEquals(2, migratedPayments.size(),
+                "legacy payment migration preserves existing and legacy records");
+        assertTrue(migratedPayments.stream()
+                .allMatch(line -> line.split(",", -1).length == 8),
+                "migrated payments use the expanded eight-field schema");
+        assertTrue(migratedPayments.get(0).equals(originalPayments.trim()),
+                "existing expanded payment records are preserved");
+        assertTrue(hasBackupWithContents(backupDirectory, "payments.txt",
+                (originalPayments + legacyPayment + System.lineSeparator()).trim()),
+                "migration keeps an exact backup of legacy payment records");
         assertTrue(Files.exists(backupDirectory
                         .resolve("classes.txt.pre-migration.bak")),
                 "migration backup is available");

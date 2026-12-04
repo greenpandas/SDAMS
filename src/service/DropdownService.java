@@ -19,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
 import model.ClassSchedule;
+import model.SessionContext;
 
 public final class DropdownService {
 
@@ -35,10 +36,48 @@ public final class DropdownService {
         LocalDateTime now = LocalDateTime.now();
         List<ClassRecord> classes = readClasses();
         List<ComboItem> options = new ArrayList<>();
+        Map<String, String[]> instructors = usersById("Instructor");
+        BookingService bookings = new BookingService();
         for (ClassRecord classRecord : classes) {
             if (classRecord.getDateTime().isAfter(now)
-                    && "Scheduled".equalsIgnoreCase(classRecord.status)) {
-                options.add(classRecord.toComboItem());
+                    && "Scheduled".equalsIgnoreCase(classRecord.status)
+                    && instructors.containsKey(classRecord.instructorId
+                            .toUpperCase(Locale.ROOT))) {
+                int remainingPlaces = bookings.getRemainingPlaces(classRecord.id);
+                if (remainingPlaces > 0) {
+                    options.add(new ComboItem(classRecord.id,
+                            classRecord.toComboItem() + " - "
+                            + remainingPlaces + " places remaining"));
+                }
+            }
+        }
+        return options;
+    }
+
+    @Deprecated
+    public List<ComboItem> getReschedulableClassOptions(String studentId,
+            String currentClassId) {
+        return new ArrayList<>();
+    }
+
+    public List<ComboItem> getReschedulableClassOptions(SessionContext session,
+            String currentClassId) {
+        Map<String, String[]> instructors = usersById("Instructor");
+        java.util.Set<String> eligibleIds = new BookingService()
+                .getReschedulableClassIds(session, currentClassId);
+        List<ComboItem> options = new ArrayList<>();
+        for (ClassRecord classRecord : readClasses()) {
+            if (!eligibleIds.contains(classRecord.id.toUpperCase(Locale.ROOT))
+                    || !instructors.containsKey(classRecord.instructorId
+                            .toUpperCase(Locale.ROOT))) {
+                continue;
+            }
+            int remainingPlaces = new BookingService()
+                    .getRemainingPlaces(classRecord.id);
+            if (remainingPlaces > 0) {
+                options.add(new ComboItem(classRecord.id,
+                        classRecord.toComboItem() + " - "
+                        + remainingPlaces + " places remaining"));
             }
         }
         return options;
@@ -242,12 +281,21 @@ public final class DropdownService {
         return equipmentId.trim();
     }
 
+    @Deprecated
     public List<ComboItem> getActiveBookingOptions(String studentId) {
-        requireValue(studentId, "Student ID");
+        return new ArrayList<>();
+    }
+
+    public List<ComboItem> getActiveBookingOptions(SessionContext session) {
+        if (session == null || !session.hasRole("Student")
+                || !isAuthenticatedStudent(session)) {
+            throw new IllegalArgumentException(
+                    "You are not authorised to view these bookings.");
+        }
         Map<String, ClassRecord> classesById = classesById();
         Map<String, ComboItem> optionsById = new LinkedHashMap<>();
         for (String[] booking : readRecords(BOOKINGS_FILE, 3)) {
-            if (!booking[0].equalsIgnoreCase(studentId.trim())
+            if (!booking[0].equalsIgnoreCase(session.getUserId())
                     || !"Booked".equalsIgnoreCase(booking[2])) {
                 continue;
             }
@@ -266,12 +314,21 @@ public final class DropdownService {
         return options;
     }
 
+    @Deprecated
     public List<ComboItem> getStudentBookingOptions(String studentId) {
-        requireValue(studentId, "Student ID");
+        return new ArrayList<>();
+    }
+
+    public List<ComboItem> getStudentBookingOptions(SessionContext session) {
+        if (session == null || !session.hasRole("Student")
+                || !isAuthenticatedStudent(session)) {
+            throw new IllegalArgumentException(
+                    "You are not authorised to view these bookings.");
+        }
         Map<String, ClassRecord> classesById = classesById();
         List<ComboItem> options = new ArrayList<>();
         for (String[] booking : readRecords(BOOKINGS_FILE, 3)) {
-            if (!booking[0].equalsIgnoreCase(studentId.trim())) {
+            if (!booking[0].equalsIgnoreCase(session.getUserId())) {
                 continue;
             }
             ClassRecord classRecord = classesById.get(
@@ -286,6 +343,17 @@ public final class DropdownService {
         options.sort(Comparator.comparing(ComboItem::toString,
                 String.CASE_INSENSITIVE_ORDER));
         return options;
+    }
+
+    private boolean isAuthenticatedStudent(SessionContext session) {
+        for (String[] user : readRecords(USERS_FILE, 5)) {
+            if ("Student".equalsIgnoreCase(user[4])
+                    && user[0].equalsIgnoreCase(session.getUserId())
+                    && user[3].equals(session.getFullName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public List<ComboItem> getStudentOptions() {
@@ -342,8 +410,21 @@ public final class DropdownService {
         return options;
     }
 
+    @Deprecated
     public List<ComboItem> getEligibleRatingOptions(String studentId) {
-        requireValue(studentId, "Student ID");
+        return new ArrayList<>();
+    }
+
+    public List<ComboItem> getEligibleRatingOptions(SessionContext session) {
+        if (session == null || !session.hasRole("Student")
+                || !isAuthenticatedStudent(session)) {
+            throw new IllegalArgumentException(
+                    "You are not authorised to view rating options.");
+        }
+        return getEligibleRatingOptionsFor(session.getUserId());
+    }
+
+    private List<ComboItem> getEligibleRatingOptionsFor(String studentId) {
         String normalizedStudentId = studentId.trim().toUpperCase(Locale.ROOT);
         Map<String, String[]> students = usersById("Student");
         if (!students.containsKey(normalizedStudentId)) {

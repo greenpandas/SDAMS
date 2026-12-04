@@ -15,6 +15,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Scanner;
 import model.FacilityIssue;
+import model.SessionContext;
+import model.User;
 
 public class FacilitiesService {
 
@@ -89,27 +91,72 @@ public class FacilitiesService {
         return new FileManager().saveIssue(toRecord(issue));
     }
 
-    public boolean addEquipment(String equipmentId, String equipmentName) {
-        if (blank(equipmentId) || blank(equipmentName)
-                || containsDelimiter(equipmentId) || containsDelimiter(equipmentName)) {
+    public List<FacilityIssue> getInstructorIssues(
+            SessionContext session, String query) {
+        requireInstructor(session);
+        String instructorId = session.getUserId();
+        return getIssues(null, null, null, query).stream()
+                .filter(issue -> instructorId.equalsIgnoreCase(issue.getReporterId()))
+                .collect(java.util.stream.Collectors.toList());
+    }
+
+    public boolean createInstructorIssue(SessionContext session, String category,
+            String description, String equipmentId, String location,
+            String priority) {
+        requireInstructor(session);
+        if (blank(category) || blank(description) || blank(priority)) {
             return false;
         }
-        try (BufferedReader reader = new BufferedReader(
-                new FileReader("data/equipment.txt"))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String[] data = line.split(",", -1);
-                if (data.length > 0
-                        && data[0].trim().equalsIgnoreCase(equipmentId.trim())) {
-                    return false;
-                }
-            }
-        } catch (IOException ex) {
-            throw new IllegalStateException("Could not read equipment.", ex);
+        String issueId = IdGenerator.nextId("I");
+        return addIssue(issueId, session.getUserId(), session.getFullName(),
+                category, description, equipmentId, location, priority,
+                LocalDate.now(), FacilityIssue.OPEN, "", "", null);
+    }
+
+    public boolean updateInstructorIssue(SessionContext session,
+            String issueId, String category, String description,
+            String equipmentId, String location, String priority) {
+        requireInstructor(session);
+        FacilityIssue existing = getInstructorIssues(session, "").stream()
+                .filter(issue -> issue.getIssueId().equalsIgnoreCase(
+                        issueId == null ? "" : issueId.trim()))
+                .findFirst().orElse(null);
+        if (existing == null || !FacilityIssue.OPEN.equals(existing.getStatus())
+                || !blank(existing.getAssignedTo())) {
+            return false;
         }
-        IdGenerator.commitId("E", equipmentId.trim());
-        return new FileManager().saveEquipment(equipmentId.trim()
-                + "," + equipmentName.trim());
+        FacilityIssue updated = new FacilityIssue(existing.getIssueId(),
+                existing.getReporterId(), existing.getReportedBy(), category,
+                description, equipmentId, location, priority,
+                existing.getReportedDate(), existing.getStatus(),
+                existing.getAssignedTo(), existing.getResolutionNotes(),
+                existing.getResolvedDate());
+        return updateIssue(updated);
+    }
+
+    public boolean withdrawInstructorIssue(SessionContext session, String issueId) {
+        requireInstructor(session);
+        FacilityIssue existing = getInstructorIssues(session, "").stream()
+                .filter(issue -> issue.getIssueId().equalsIgnoreCase(
+                        issueId == null ? "" : issueId.trim()))
+                .findFirst().orElse(null);
+        return existing != null
+                && FacilityIssue.OPEN.equals(existing.getStatus())
+                && blank(existing.getAssignedTo())
+                && deleteIssue(existing.getIssueId());
+    }
+
+    public boolean addEquipment(String equipmentId, String equipmentName) {
+        if (blank(equipmentId) || blank(equipmentName)) {
+            return false;
+        }
+        try {
+            new EquipmentService().addWithId(equipmentId, equipmentName,
+                    "Other", 0, "Good", "Not specified", 0, true);
+            return true;
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 
     public List<FacilityIssue> getIssues(String status, String query) {
@@ -257,25 +304,11 @@ public class FacilitiesService {
     }
 
     private boolean writeIssues(List<String> rows) {
-        Path temporary = Paths.get("data", "issues.txt.tmp");
         try {
-            Files.write(temporary, rows, StandardCharsets.UTF_8);
-            try {
-                Files.move(temporary, ISSUES_FILE,
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-            } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
-                Files.move(temporary, ISSUES_FILE,
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            }
+            AtomicFileWriter.replaceLines(ISSUES_FILE, rows);
             return true;
         } catch (IOException ex) {
             throw new IllegalStateException("Could not save facility issue.", ex);
-        } finally {
-            try {
-                Files.deleteIfExists(temporary);
-            } catch (IOException ignored) {
-            }
         }
     }
 
@@ -316,6 +349,22 @@ public class FacilitiesService {
         return blank(officerId) || new DropdownService()
                 .getFacilitiesOfficerOptions().stream()
                 .anyMatch(item -> item.getId().equalsIgnoreCase(officerId.trim()));
+    }
+
+    private void requireInstructor(SessionContext session) {
+        if (session == null || !session.hasRole("Instructor")
+                || blank(session.getUserId())) {
+            throw new IllegalArgumentException(
+                    "You are not authorised to manage facility issues.");
+        }
+        boolean authenticated = new FileManager().readUsers().stream()
+                .anyMatch(user -> "Instructor".equalsIgnoreCase(user.getRole())
+                        && user.getUserId().equalsIgnoreCase(session.getUserId())
+                        && user.getName().equals(session.getFullName()));
+        if (!authenticated) {
+            throw new IllegalArgumentException(
+                    "You are not authorised to manage facility issues.");
+        }
     }
 
     private boolean containsDelimiter(String value) {

@@ -398,6 +398,19 @@ public final class UiTheme {
             while ((line = reader.readLine()) != null && added < 8) {
                 String[] data = line.split(",", -1);
                 Object[] row = new Object[columns.length];
+                if (relativePath.replace('\\', '/')
+                        .endsWith("/payments.txt") && data.length == 8) {
+                    int[] paymentColumns = {0, 1, 4};
+                    for (int i = 0; i < columns.length; i++) {
+                        int sourceColumn = i < paymentColumns.length
+                                ? paymentColumns[i] : i;
+                        row[i] = sourceColumn < data.length
+                                ? data[sourceColumn].trim() : "";
+                    }
+                    rows.add(0, row);
+                    added++;
+                    continue;
+                }
                 if (columns.length == 4
                         && relativePath.replace('\\', '/')
                                 .endsWith("/attendance.txt")
@@ -459,9 +472,11 @@ public final class UiTheme {
             String line;
             while ((line = reader.readLine()) != null) {
                 String[] data = line.split(",");
-                if (data.length >= 2) {
+                int amountColumn = data.length == 8 ? 4 : 1;
+                if (data.length > amountColumn) {
                     try {
-                        total = total.add(new java.math.BigDecimal(data[1].trim()));
+                        total = total.add(new java.math.BigDecimal(
+                                data[amountColumn].trim()));
                     } catch (NumberFormatException ignored) {
                     }
                 }

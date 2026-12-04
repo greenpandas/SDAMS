@@ -1,216 +1,320 @@
 package service;
 
-import java.util.Scanner;
-import java.util.ArrayList;
-import java.io.BufferedReader;
-import java.io.FileReader;
+import filehandling.FileManager;
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
-
-import filehandling.FileManager;
+import java.util.ArrayList;
+import java.util.List;
+import model.Payment;
+import model.SessionContext;
+import model.User;
 
 public class PaymentService {
 
-    private static final String PAYMENTS_FILE = "data/payments.txt";
+    private static final Path PAYMENTS_FILE = Paths.get("data", "payments.txt");
+    private static final String[] PURPOSES = {
+        "Membership", "Class Fee", "Equipment Fee", "Other"
+    };
+    private static final String[] METHODS = {
+        "Cash", "Card", "Bank Transfer", "E-Wallet"
+    };
+    private static final Object PAYMENT_LOCK = new Object();
 
-    public boolean addPayment(String studentId, String amount, String date) {
-        if (studentId == null || studentId.trim().isEmpty()
-                || amount == null || amount.trim().isEmpty()
-                || date == null || date.trim().isEmpty()) {
+    public boolean addStudentPayment(SessionContext session, String purpose,
+            String classId, String amount, String date, String method,
+            String reference) {
+        if (!isAuthenticatedStudent(session)) {
+            return false;
+        }
+        String normalizedPurpose = matchingOption(purpose, PURPOSES);
+        String normalizedMethod = matchingOption(method, METHODS);
+        String normalizedClassId = emptyToBlank(classId);
+        String normalizedReference = emptyToBlank(reference);
+        BigDecimal value = parseAmount(amount);
+        LocalDate paymentDate = parseDate(date);
+        if (normalizedPurpose == null || normalizedMethod == null
+                || value == null || paymentDate == null
+                || containsDelimiter(normalizedClassId)
+                || containsDelimiter(normalizedReference)
+                || (!normalizedClassId.isEmpty()
+                && !classExists(normalizedClassId))
+                || ("Class Fee".equals(normalizedPurpose)
+                && normalizedClassId.isEmpty())) {
             return false;
         }
 
-        try {
-            BigDecimal value = new BigDecimal(amount.trim());
-            if (value.compareTo(BigDecimal.ZERO) <= 0) {
-                return false;
-            }
-            if (value.scale() > 2 && value.stripTrailingZeros().scale() > 2) {
-                return false;
-            }
-        } catch (NumberFormatException ex) {
-            return false;
-        }
-        try {
-            LocalDate.parse(date.trim());
-        } catch (DateTimeParseException ex) {
+        return writeNewPayment(session.getUserId(), normalizedPurpose,
+                normalizedClassId, value, paymentDate, normalizedMethod,
+                normalizedReference);
+    }
+
+    public boolean addAdminPayment(SessionContext session, String studentId,
+            String amount, String date) {
+        if (!isAuthenticatedManagerOrAdmin(session)
+                || studentId == null || studentId.trim().isEmpty()) {
             return false;
         }
         boolean studentExists = new FileManager().readUsers().stream()
                 .anyMatch(user -> "Student".equalsIgnoreCase(user.getRole())
                         && user.getUserId().equalsIgnoreCase(studentId.trim()));
-        if (!studentExists) {
-            return false;
-        }
-
-        return new FileManager().savePayment(
-                studentId.trim() + "," + amount.trim() + "," + date.trim());
+        BigDecimal value = parseAmount(amount);
+        LocalDate paymentDate = parseDate(date);
+        return studentExists && value != null && paymentDate != null
+                && writeNewPayment(studentId.trim(), "Other", "", value,
+                        paymentDate, "Cash", "");
     }
 
-    public ArrayList<String[]> readPayments() {
-        ArrayList<String[]> payments = new ArrayList<>();
+    @Deprecated
+    public boolean addPayment(String studentId, String amount, String date) {
+        return false;
+    }
 
-        try (BufferedReader reader = new BufferedReader(
-                new FileReader(PAYMENTS_FILE))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String[] data = line.split(",", -1);
-                if (data.length >= 3) {
-                    payments.add(new String[]{
-                        data[0].trim(), data[1].trim(), data[2].trim()
-                    });
-                }
-            }
-        } catch (Exception ex) {
-            return payments;
+    public List<Payment> getAdminPayments(SessionContext session) {
+        requireManagerOrAdministrator(session);
+        return readPaymentRecords();
+    }
+
+    public List<Payment> getStudentPayments(SessionContext session) {
+        if (!isAuthenticatedStudent(session)) {
+            throw new IllegalArgumentException(
+                    "You are not authorised to view these payment records.");
         }
-
+        List<Payment> payments = new ArrayList<>();
+        for (Payment payment : readPaymentRecords()) {
+            if (payment.getStudentId().equalsIgnoreCase(session.getUserId())) {
+                payments.add(payment);
+            }
+        }
         return payments;
     }
 
-    public boolean exportPaymentsCsv() {
-        return exportPaymentsCsv("reports/payments_report.csv");
+    @Deprecated
+    public ArrayList<String[]> readPayments() {
+        return new ArrayList<>();
     }
 
-    public boolean exportPaymentsCsv(String outputPath) {
-        if (outputPath == null || outputPath.trim().isEmpty()) {
-            return false;
+    List<Payment> readPaymentRecords() {
+        List<Payment> payments = new ArrayList<>();
+        if (!Files.exists(PAYMENTS_FILE)) {
+            return payments;
         }
-
-        ArrayList<String[]> payments = readPayments();
-        if (payments.isEmpty()) {
-            return false;
-        }
-
-        for (String[] payment : payments) {
-            if (payment == null || payment.length < 3
-                    || payment[0].trim().isEmpty()
-                    || payment[1].trim().isEmpty()
-                    || payment[2].trim().isEmpty()) {
-                return false;
-            }
-        }
-
-        return new FileManager().writePaymentsCsv(payments, outputPath.trim());
-    }
-
-    public boolean deletePayment(String studentId, String amount, String date) {
-        if (studentId == null || amount == null || date == null
-                || studentId.trim().isEmpty() || amount.trim().isEmpty()
-                || date.trim().isEmpty()) {
-            return false;
-        }
-
-        java.nio.file.Path source = java.nio.file.Paths.get(PAYMENTS_FILE);
-        java.nio.file.Path temporary = null;
         try {
-            java.util.List<String> lines = java.nio.file.Files.readAllLines(
-                    source, java.nio.charset.StandardCharsets.UTF_8);
-            boolean removed = false;
-            java.util.List<String> remaining = new ArrayList<>();
-            for (String line : lines) {
-                String[] payment = line.split(",", -1);
-                if (!removed && payment.length >= 3
-                        && payment[0].trim().equals(studentId.trim())
-                        && payment[1].trim().equals(amount.trim())
-                        && payment[2].trim().equals(date.trim())) {
-                    removed = true;
-                } else {
-                    remaining.add(line);
+            for (String line : Files.readAllLines(PAYMENTS_FILE,
+                    StandardCharsets.UTF_8)) {
+                String[] fields = line.split(",", -1);
+                Payment payment = parsePayment(fields);
+                if (payment != null) {
+                    payments.add(payment);
                 }
             }
+            return payments;
+        } catch (IOException ex) {
+            throw new IllegalStateException("Payment records could not be read.", ex);
+        }
+    }
 
-            if (!removed) {
-                return false;
-            }
-
-            java.nio.file.Path parent = source.toAbsolutePath().getParent();
-            temporary = java.nio.file.Files.createTempFile(
-                    parent, "payments-", ".tmp");
-            java.nio.file.Files.write(temporary, remaining,
-                    java.nio.charset.StandardCharsets.UTF_8);
+    public boolean deletePayment(SessionContext session, String paymentId) {
+        if (!isAuthenticatedManagerOrAdmin(session) || paymentId == null
+                || paymentId.trim().isEmpty()) {
+            return false;
+        }
+        synchronized (PAYMENT_LOCK) {
             try {
-                java.nio.file.Files.move(temporary, source,
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-            } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
-                java.nio.file.Files.move(temporary, source,
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                List<String> rows = Files.readAllLines(PAYMENTS_FILE,
+                        StandardCharsets.UTF_8);
+                List<String> remaining = new ArrayList<>();
+                boolean removed = false;
+                for (String line : rows) {
+                    Payment payment = parsePayment(line.split(",", -1));
+                    if (!removed && payment != null
+                            && payment.getPaymentId().equalsIgnoreCase(
+                                    paymentId.trim())) {
+                        removed = true;
+                    } else {
+                        remaining.add(line);
+                    }
+                }
+                if (!removed) {
+                    return false;
+                }
+                AtomicFileWriter.replaceLines(PAYMENTS_FILE, remaining);
+                return true;
+            } catch (IOException ex) {
+                return false;
             }
-            return true;
-        } catch (Exception ex) {
-            System.err.println("Error deleting payment record.");
-            ex.printStackTrace();
+        }
+    }
+
+    @Deprecated
+    public boolean deletePayment(String studentId, String amount, String date) {
+        return false;
+    }
+
+    @Deprecated
+    public boolean exportPaymentsCsv() {
+        return false;
+    }
+
+    @Deprecated
+    public boolean exportPaymentsCsv(String outputPath) {
+        return false;
+    }
+
+    private boolean writeNewPayment(String studentId, String purpose,
+            String classId, BigDecimal amount, LocalDate date, String method,
+            String reference) {
+        synchronized (PAYMENT_LOCK) {
+            String paymentId;
+            try {
+                paymentId = IdGenerator.nextId("PAY");
+            IdGenerator.commitId("PAY", paymentId);
+                List<String> rows = Files.readAllLines(PAYMENTS_FILE,
+                        StandardCharsets.UTF_8);
+                rows.add(String.join(",", paymentId, studentId, purpose,
+                        classId, amount.setScale(2).toPlainString(),
+                        date.toString(), method, reference));
+                AtomicFileWriter.replaceLines(PAYMENTS_FILE, rows);
+                return true;
+            } catch (IOException | RuntimeException ex) {
+                java.util.logging.Logger.getLogger(PaymentService.class.getName())
+                        .log(java.util.logging.Level.SEVERE,
+                                "Could not save payment record.", ex);
+                return false;
+            }
+        }
+    }
+
+    private boolean isAuthenticatedStudent(SessionContext session) {
+        if (session == null || !session.hasRole("Student")
+                || session.getUserId().isEmpty()) {
             return false;
-        } finally {
-            if (temporary != null) {
-                try {
-                    java.nio.file.Files.deleteIfExists(temporary);
-                } catch (java.io.IOException ex) {
-                    System.err.println("Could not remove temporary payment file.");
-                    ex.printStackTrace();
+        }
+        return new FileManager().readUsers().stream()
+                .anyMatch(user -> "Student".equalsIgnoreCase(user.getRole())
+                        && user.getUserId().equalsIgnoreCase(session.getUserId())
+                        && user.getName().equals(session.getFullName()));
+    }
+
+    private boolean isAuthenticatedManagerOrAdmin(SessionContext session) {
+        if (session == null
+                || !(session.hasRole("Manager")
+                || session.hasRole("Administrator"))
+                || session.getUserId().isEmpty()) {
+            return false;
+        }
+        return new FileManager().readUsers().stream()
+                .anyMatch(user -> user.getRole().equalsIgnoreCase(session.getRole())
+                        && user.getUserId().equalsIgnoreCase(session.getUserId())
+                        && user.getName().equals(session.getFullName()));
+    }
+
+    private void requireManagerOrAdministrator(SessionContext session) {
+        if (!isAuthenticatedManagerOrAdmin(session)) {
+            throw new IllegalArgumentException(
+                    "You are not authorised to access payment records.");
+        }
+    }
+
+    private boolean classExists(String classId) {
+        try {
+            for (String line : Files.readAllLines(Paths.get("data", "classes.txt"),
+                    StandardCharsets.UTF_8)) {
+                String[] fields = line.split(",", -1);
+                if (fields.length >= 4
+                        && fields[0].trim().equalsIgnoreCase(classId)) {
+                    return true;
                 }
             }
+            return false;
+        } catch (IOException ex) {
+            return false;
         }
     }
 
-    public void addPayment() {
-
-        Scanner scanner = new Scanner(System.in);
-
-        System.out.println("\n===== ADD PAYMENT =====");
-
-        System.out.print("Student ID: ");
-        String studentId = scanner.nextLine();
-
-        System.out.print("Amount: ");
-        String amount = scanner.nextLine();
-        
-        System.out.print("Date: ");
-        String date = scanner.nextLine();
-
-        String record =
-        studentId + "," +
-        amount + "," +
-        date;
-
-        FileManager fileManager =
-                new FileManager();
-
-        if (fileManager.savePayment(record)) {
-            System.out.println("\nPayment Added Successfully!");
-        } else {
-            System.out.println("\nPayment could not be saved.");
-        }
-    }
-
-    public void viewPayments() {
-
+    private Payment parsePayment(String[] fields) {
         try {
-
-            BufferedReader br =
-                    new BufferedReader(
-                    new FileReader("data/payments.txt"));
-
-            String line;
-
-            System.out.println(
-                    "\n===== PAYMENT RECORDS ====="
-            );
-
-            while ((line = br.readLine()) != null) {
-
-                System.out.println(line);
+            if (fields.length == 8) {
+                BigDecimal amount = parseAmount(fields[4]);
+                LocalDate date = parseDate(fields[5]);
+                if (amount == null || date == null || fields[0].trim().isEmpty()
+                        || fields[1].trim().isEmpty()) {
+                    return null;
+                }
+                return new Payment(fields[0].trim(), fields[1].trim(),
+                        fields[2].trim(), fields[3].trim(), amount, date,
+                        fields[6].trim(), fields[7].trim());
             }
-
-            br.close();
-
-        } catch (Exception e) {
-
-            System.out.println(
-                    "Error reading payments."
-            );
+            if (fields.length == 3) {
+                BigDecimal amount = parseAmount(fields[1]);
+                LocalDate date = parseDate(fields[2]);
+                if (amount != null && date != null
+                        && !fields[0].trim().isEmpty()) {
+                    return new Payment("", fields[0].trim(), "Other", "",
+                            amount, date, "Cash", "Legacy payment");
+                }
+            }
+            return null;
+        } catch (RuntimeException ex) {
+            return null;
         }
+    }
+
+    private BigDecimal parseAmount(String amount) {
+        if (amount == null || amount.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            BigDecimal value = new BigDecimal(amount.trim());
+            return value.compareTo(BigDecimal.ZERO) > 0
+                    && value.stripTrailingZeros().scale() <= 2 ? value : null;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private LocalDate parseDate(String date) {
+        try {
+            return date == null || date.trim().isEmpty()
+                    ? null : LocalDate.parse(date.trim());
+        } catch (DateTimeParseException ex) {
+            return null;
+        }
+    }
+
+    private String matchingOption(String value, String[] choices) {
+        if (value == null) {
+            return null;
+        }
+        for (String choice : choices) {
+            if (choice.equalsIgnoreCase(value.trim())) {
+                return choice;
+            }
+        }
+        return null;
+    }
+
+    private String emptyToBlank(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    private boolean containsDelimiter(String value) {
+        return value.contains(",") || value.contains("\n")
+                || value.contains("\r");
+    }
+
+    @Deprecated
+    public void addPayment() {
+        System.out.println("Unauthenticated console payment entry is disabled.");
+    }
+
+    @Deprecated
+    public void viewPayments() {
+        System.out.println("Unauthenticated console payment viewing is disabled.");
     }
 }

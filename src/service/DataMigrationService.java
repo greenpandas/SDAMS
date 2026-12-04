@@ -35,20 +35,33 @@ public final class DataMigrationService {
             List<String> issues = read("issues.txt");
             List<String> users = read("users.txt");
             List<String> bookings = read("bookings.txt");
+            List<String> equipment = read("equipment.txt");
+            List<String> payments = read("payments.txt");
 
             List<String> migratedClasses = migrateClasses(classes);
             List<String> migratedRatings = migrateRatings(ratings);
             List<String> migratedAttendance = migrateAttendance(attendance,
                     bookings, migratedClasses);
             List<String> migratedIssues = migrateIssues(issues);
+            List<String> migratedEquipment = migrateEquipment(equipment);
+            List<String> migratedPayments = migratePayments(payments);
             writeIfChanged("classes.txt", classes, migratedClasses);
             writeIfChanged("ratings.txt", ratings, migratedRatings);
             writeIfChanged("attendance.txt", attendance, migratedAttendance);
             writeIfChanged("issues.txt", issues, migratedIssues);
-            seedRelativeSchedules(migratedClasses, users,
-                    migratedRatings, migratedAttendance);
+            writeIfChanged("equipment.txt", equipment, migratedEquipment);
+            writeIfChanged("payments.txt", payments, migratedPayments);
         } catch (IOException ex) {
             throw new IllegalStateException("Data migration could not be completed.", ex);
+        }
+    }
+
+    public void seedDemoData() {
+        try {
+            seedRelativeSchedules(read("classes.txt"), read("users.txt"),
+                    read("ratings.txt"), read("attendance.txt"));
+        } catch (IOException ex) {
+            throw new IllegalStateException("Demo data could not be seeded.", ex);
         }
     }
 
@@ -187,6 +200,45 @@ public final class DataMigrationService {
             migrated.add(String.join(",", fields[0].trim(), reporterId, reportedBy,
                     category, description, equipmentId, location, priority,
                     reportedDate, status, assignedTo, notes, resolvedDate));
+        }
+        return migrated;
+    }
+
+    private List<String> migrateEquipment(List<String> rows) {
+        List<String> migrated = new ArrayList<>();
+        for (String line : rows) {
+            String[] fields = line.split(",", -1);
+            if (fields.length == 2) {
+                migrated.add(String.join(",", fields[0].trim(),
+                        fields[1].trim(), "Other", "0", "Good",
+                        "Not specified", "0", LocalDate.now().toString(),
+                        "Active"));
+            } else {
+                migrated.add(line);
+            }
+        }
+        return migrated;
+    }
+
+    private List<String> migratePayments(List<String> rows) {
+        List<String> migrated = new ArrayList<>();
+        for (String line : rows) {
+            String[] fields = line.split(",", -1);
+            if (fields.length == 8) {
+                migrated.add(line);
+                continue;
+            }
+            if (fields.length == 3 && !fields[0].trim().isEmpty()
+                    && !fields[1].trim().isEmpty()
+                    && !fields[2].trim().isEmpty()) {
+                String paymentId = IdGenerator.nextId("PAY");
+                IdGenerator.commitId("PAY", paymentId);
+                migrated.add(String.join(",", paymentId, fields[0].trim(),
+                        "Other", "", fields[1].trim(), fields[2].trim(),
+                        "Cash", "Migrated legacy payment"));
+            } else {
+                migrated.add(line);
+            }
         }
         return migrated;
     }
@@ -577,15 +629,6 @@ public final class DataMigrationService {
 
     private void write(String fileName, List<String> rows) throws IOException {
         Path path = DATA.resolve(fileName);
-        Path staged = DATA.resolve(fileName + ".migrating");
-        Files.write(staged, rows, StandardCharsets.UTF_8);
-        try {
-            Files.move(staged, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-        } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
-            Files.move(staged, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(staged);
-        }
+        AtomicFileWriter.replaceLines(path, rows);
     }
 }

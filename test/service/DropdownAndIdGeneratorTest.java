@@ -54,9 +54,12 @@ public final class DropdownAndIdGeneratorTest {
                 "M001,manager,pw,Manager,Manager\n"
                 + "S001,student1,pw,Aina Rahman,Student\n"
                 + "S002,student2,pw,Ben Lee, student \n"
+                + "S003,student3,pw,Chen Wei,Student\n"
                 + "S002,student2b,pw,Duplicate Student,Student\n"
                 + "INS001,instructor1,pw,Daniel Tan,Instructor\n"
-                + "INS002,instructor2,pw,Sara Lim,Instructor\n",
+                + "INS002,instructor2,pw,Sara Lim,Instructor\n"
+                + "ADM001,admin,pw,Aria Administrator,Administrator\n"
+                + "ATT001,attendance,pw,Adi Attendance,Attendance Officer\n",
                 StandardCharsets.UTF_8);
         Files.writeString(data.resolve("classes.txt"),
                 "C002,Intermediate Judo," + dayAfter + ",18:00,INS002\n"
@@ -91,44 +94,54 @@ public final class DropdownAndIdGeneratorTest {
                 "generating an ID must not modify the ledger");
 
         DropdownService dropdowns = new DropdownService();
+        model.SessionContext studentSession = new model.SessionContext(
+                "S001", "Aina Rahman", "Student");
         List<ComboItem> futureClasses = dropdowns.getFutureClassOptions();
         assertIds(futureClasses, "C001", "C002");
         assertEquals("C001", futureClasses.get(0).getId(),
                 "future classes must sort by date then ID");
 
-        List<ComboItem> activeBookings = dropdowns.getActiveBookingOptions("S001");
+        List<ComboItem> activeBookings = dropdowns.getActiveBookingOptions(
+                studentSession);
         assertIds(activeBookings, "C001", "C002", "C003");
-        assertEquals(0, dropdowns.getActiveBookingOptions("S999").size(),
+        assertEquals(0, dropdowns.getActiveBookingOptions(
+                new model.SessionContext("S003", "Chen Wei", "Student")).size(),
                 "students without active bookings receive an empty option list");
 
         List<ComboItem> students = dropdowns.getStudentOptions();
-        assertEquals(2, students.size(),
+        assertEquals(3, students.size(),
                 "only unique Student accounts should be offered");
         List<ComboItem> classStudents = dropdowns.getBookedStudentOptions("C001");
         assertIds(classStudents, "S001", "S002");
 
-        List<ComboItem> ratingOptions = dropdowns.getEligibleRatingOptions("S001");
+        List<ComboItem> ratingOptions = dropdowns.getEligibleRatingOptions(
+                studentSession);
         assertIds(ratingOptions, "C002");
         assertTrue(ratingOptions.get(0).toString().contains("Intermediate Judo"),
                 "rating labels must identify the eligible class");
 
         BookingService bookingService = new BookingService();
-        assertTrue(bookingService.cancelBooking("S001", "C001"),
+        assertTrue(bookingService.cancelBooking(studentSession, "C001"),
                 "active booking should cancel successfully");
         assertIds(dropdowns.getBookedStudentOptions("C001"), "S002");
-        assertIds(dropdowns.getActiveBookingOptions("S001"), "C002", "C003");
-        assertTrue(bookingService.bookClass("S001", "C001"),
+        assertIds(dropdowns.getActiveBookingOptions(studentSession), "C002", "C003");
+        assertTrue(bookingService.bookClass(studentSession, "C001"),
                 "a cancelled class can be booked again");
         assertIds(dropdowns.getBookedStudentOptions("C001"), "S001", "S002");
-        assertIds(dropdowns.getActiveBookingOptions("S001"),
+        assertIds(dropdowns.getActiveBookingOptions(studentSession),
                 "C001", "C002", "C003");
 
         AttendanceService attendance = new AttendanceService();
-        assertFalse(attendance.recordAttendance("S001", "C001", tomorrow, "Late"),
+        model.SessionContext attendanceSession = new model.SessionContext(
+                "ATT001", "Adi Attendance", "Attendance Officer");
+        assertFalse(attendance.recordAttendance(attendanceSession,
+                "S001", "C001", tomorrow, "Late"),
                 "legacy attendance for the same student/date must block duplicates");
-        assertTrue(attendance.recordAttendance("S002", "C001", tomorrow, "Present"),
+        assertTrue(attendance.recordAttendance(attendanceSession,
+                "S002", "C001", tomorrow, "Present"),
                 "a booked student can be recorded for the selected class");
-        assertFalse(attendance.recordAttendance("S002", "C001", tomorrow, "Absent"),
+        assertFalse(attendance.recordAttendance(attendanceSession,
+                "S002", "C001", tomorrow, "Absent"),
                 "duplicate class-session attendance must be rejected");
         assertTrue(Files.readAllLines(data.resolve("attendance.txt")).stream()
                         .anyMatch(line -> line.startsWith(
@@ -136,18 +149,20 @@ public final class DropdownAndIdGeneratorTest {
                 "new attendance rows must retain the class ID");
 
         StudentService studentService = new StudentService();
-        assertTrue(studentService.addStudent(
+        model.SessionContext adminSession = new model.SessionContext(
+                "ADM001", "Aria Administrator", "Administrator");
+        assertTrue(studentService.addStudent(adminSession,
                 "S004", "Cleo Ng", "student4", "pw"),
                 "successful create must commit the candidate ID");
         assertTrue(dropdowns.getStudentOptions().stream()
                         .anyMatch(item -> "S004".equals(item.getId())),
                 "student dropdown options refresh from newly saved records");
-        assertFalse(studentService.addStudent(
+        assertFalse(studentService.addStudent(adminSession,
                 "S004", "Duplicate Student", "student5", "pw"),
                 "duplicate ID must be rechecked immediately before save");
         assertEquals("S005", IdGenerator.nextId("S"),
                 "next ID must advance after a successful create");
-        assertTrue(studentService.deleteStudent("S004"),
+        assertTrue(studentService.deleteStudent(adminSession, "S004"),
                 "test record should be removable");
         assertFalse(dropdowns.getStudentOptions().stream()
                         .anyMatch(item -> "S004".equals(item.getId())),

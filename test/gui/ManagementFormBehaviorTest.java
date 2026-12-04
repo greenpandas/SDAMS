@@ -261,7 +261,8 @@ public final class ManagementFormBehaviorTest {
             User instructor = new filehandling.FileManager().readUsers().stream()
                     .filter(user -> "Instructor".equalsIgnoreCase(user.getRole()))
                     .findFirst().orElseThrow(AssertionError::new);
-            InstructorService service = new InstructorService(instructor.getUserId());
+            InstructorService service = new InstructorService(
+                    model.SessionContext.fromUser(instructor));
             InstructorScheduleCreateDialog create =
                     new InstructorScheduleCreateDialog(null, service, () -> { });
             InstructorScheduleDialog manage = new InstructorScheduleDialog(null, service);

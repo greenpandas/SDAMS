@@ -10,11 +10,19 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import model.SessionContext;
 import model.User;
 
 public class ManagerMenuForm extends javax.swing.JFrame {
 
+    private final SessionContext session;
+
     public ManagerMenuForm() {
+        this(null);
+    }
+
+    public ManagerMenuForm(SessionContext session) {
+        this.session = session;
         UiTheme.applyDefaults();
         initComponents();
         setTitle("SDAMS - Manager Dashboard");
@@ -91,7 +99,7 @@ public class ManagerMenuForm extends javax.swing.JFrame {
         content.add(cards, BorderLayout.NORTH);
         content.add(UiTheme.createRecentTablePanel("Recent Activity",
                 "data/payments.txt",
-                new String[]{"Student ID", "Amount", "Date"}),
+                new String[]{"Payment ID", "Student ID", "Amount"}),
                 BorderLayout.CENTER);
 
         root.add(sidebar, BorderLayout.WEST);
@@ -99,15 +107,15 @@ public class ManagerMenuForm extends javax.swing.JFrame {
         setContentPane(root);
 
         btnManageAdmins.addActionListener(evt -> {
-            new AdminManagementForm().setVisible(true);
+            new AdminManagementForm(session).setVisible(true);
             dispose();
         });
         btnViewStaff.addActionListener(evt
                 -> new StaffViewForm().setVisible(true));
         btnReports.addActionListener(evt
-                -> new ReportsForm().setVisible(true));
+                -> new ReportsForm(session).setVisible(true));
         btnOverview.addActionListener(evt -> {
-            ManagerMenuForm refreshed = new ManagerMenuForm();
+            ManagerMenuForm refreshed = new ManagerMenuForm(session);
             refreshed.setBounds(getBounds());
             refreshed.setVisible(true);
             dispose();

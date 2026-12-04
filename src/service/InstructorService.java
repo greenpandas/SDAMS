@@ -2,11 +2,9 @@ package service;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -17,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Scanner;
+import model.SessionContext;
 import model.ClassSchedule;
 
 public class InstructorService {
@@ -27,13 +26,22 @@ public class InstructorService {
     private static final LocalTime LAST_START_TIME = LocalTime.of(21, 30);
     private static final LocalTime CLOSING_TIME = LocalTime.of(22, 0);
     private final String instructorId;
+    private final SessionContext session;
 
     public InstructorService() {
-        this("");
+        this((SessionContext) null);
     }
 
+    @Deprecated
     public InstructorService(String instructorId) {
-        this.instructorId = instructorId == null ? "" : instructorId.trim();
+        this.instructorId = "";
+        this.session = null;
+    }
+
+    public InstructorService(SessionContext session) {
+        this.session = session;
+        this.instructorId = session != null && session.hasRole("Instructor")
+                ? session.getUserId() : "";
     }
 
     public String getInstructorId() {
@@ -99,7 +107,7 @@ public class InstructorService {
     public boolean createSchedule(String classId, String className,
             LocalDate date, LocalTime time, int durationMinutes,
             int capacity, String location) {
-        if (instructorId.isEmpty() || classId == null
+        if (!isAuthenticatedInstructor() || instructorId.isEmpty() || classId == null
                 || !classId.matches("(?i)CLS\\d{3,}")
                 || !isValid(className, date, time, durationMinutes)
                 || capacity <= 0 || !validLocation(location)) {
@@ -119,7 +127,8 @@ public class InstructorService {
 
     public boolean createSchedule(String classId, String className,
             String date, String time) {
-        if (classId == null || className == null || date == null || time == null) {
+        if (!isAuthenticatedInstructor() || classId == null || className == null
+                || date == null || time == null) {
             return false;
         }
         try {
@@ -155,7 +164,8 @@ public class InstructorService {
             LocalDate date, LocalTime time, int durationMinutes,
             int capacity, String location) {
         ClassSchedule existing = find(classId);
-        if (existing == null || !existing.getInstructorId().equalsIgnoreCase(instructorId)
+        if (!isAuthenticatedInstructor() || existing == null
+                || !existing.getInstructorId().equalsIgnoreCase(instructorId)
                 || !ClassSchedule.SCHEDULED.equals(existing.getStatus())
                 || !isValid(className, date, time, durationMinutes)
                 || capacity <= 0 || !validLocation(location)) {
@@ -186,10 +196,14 @@ public class InstructorService {
     }
 
     public List<ClassSchedule> listSchedules(String instructorFilter) {
+        if (!isAuthenticatedInstructor()
+                || (instructorFilter != null && !instructorFilter.trim().isEmpty()
+                && !instructorId.equalsIgnoreCase(instructorFilter.trim()))) {
+            return new ArrayList<>();
+        }
         List<ClassSchedule> schedules = readSchedules();
-        schedules.removeIf(schedule -> instructorFilter != null
-                && !instructorFilter.trim().isEmpty()
-                && !schedule.getInstructorId().equalsIgnoreCase(instructorFilter.trim()));
+        schedules.removeIf(schedule -> !schedule.getInstructorId()
+                .equalsIgnoreCase(instructorId));
         schedules.sort(Comparator.comparing(ClassSchedule::getDate)
                 .thenComparing(ClassSchedule::getStartTime)
                 .thenComparing(ClassSchedule::getClassId,
@@ -211,11 +225,17 @@ public class InstructorService {
     }
 
     public ClassSchedule getSchedule(String classId) {
-        return find(classId);
+        if (!isAuthenticatedInstructor()) {
+            return null;
+        }
+        ClassSchedule schedule = find(classId);
+        return schedule != null && schedule.getInstructorId()
+                .equalsIgnoreCase(instructorId) ? schedule : null;
     }
 
     public int getActiveBookingCount(String classId) {
-        if (classId == null || classId.trim().isEmpty()) {
+        ClassSchedule schedule = getSchedule(classId);
+        if (schedule == null) {
             return 0;
         }
         Map<String, String> latestStatusByStudent = new LinkedHashMap<>();
@@ -280,7 +300,8 @@ public class InstructorService {
 
     private boolean updateStatus(String classId, String status) {
         ClassSchedule existing = find(classId);
-        if (existing == null || !existing.getInstructorId().equalsIgnoreCase(instructorId)
+        if (!isAuthenticatedInstructor() || existing == null
+                || !existing.getInstructorId().equalsIgnoreCase(instructorId)
                 || !ClassSchedule.SCHEDULED.equals(existing.getStatus())) {
             return false;
         }
@@ -321,12 +342,32 @@ public class InstructorService {
         return false;
     }
 
+    private boolean isAuthenticatedInstructor() {
+        if (session == null || !session.hasRole("Instructor")
+                || instructorId.isEmpty()) {
+            return false;
+        }
+        try {
+            for (String line : Files.readAllLines(Paths.get("data", "users.txt"),
+                    StandardCharsets.UTF_8)) {
+                String[] fields = line.split(",", -1);
+                if (fields.length >= 5
+                        && "Instructor".equalsIgnoreCase(fields[4].trim())
+                        && fields[0].trim().equalsIgnoreCase(instructorId)
+                        && fields[3].trim().equals(session.getFullName())) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (IOException ex) {
+            throw new IllegalStateException(
+                    "Could not verify Instructor account.", ex);
+        }
+    }
+
     private boolean append(ClassSchedule schedule) {
         try {
-            Files.write(CLASSES, (schedule.toRecord() + System.lineSeparator())
-                    .getBytes(StandardCharsets.UTF_8),
-                    java.nio.file.StandardOpenOption.CREATE,
-                    java.nio.file.StandardOpenOption.APPEND);
+            AtomicFileWriter.appendLine(CLASSES, schedule.toRecord());
             return true;
         } catch (IOException ex) {
             throw new IllegalStateException("Could not save class schedule.", ex);
@@ -347,23 +388,11 @@ public class InstructorService {
         if (!found) {
             return false;
         }
-        Path temporary = Paths.get("data", "classes.txt.tmp");
         try {
-            Files.write(temporary, rows, StandardCharsets.UTF_8);
-            try {
-                Files.move(temporary, CLASSES, StandardCopyOption.REPLACE_EXISTING,
-                        StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException ex) {
-                Files.move(temporary, CLASSES, StandardCopyOption.REPLACE_EXISTING);
-            }
+            AtomicFileWriter.replaceLines(CLASSES, rows);
             return true;
         } catch (IOException ex) {
             throw new IllegalStateException("Could not update class schedule.", ex);
-        } finally {
-            try {
-                Files.deleteIfExists(temporary);
-            } catch (IOException ignored) {
-            }
         }
     }
 

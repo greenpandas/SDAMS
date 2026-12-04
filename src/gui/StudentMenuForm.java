@@ -2,29 +2,42 @@ package gui;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.io.BufferedReader;
 import java.io.FileReader;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.TreeSet;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JComboBox;
+import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.RowFilter;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableRowSorter;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import model.ClassSchedule;
+import model.Payment;
+import model.Rating;
+import model.SessionContext;
 import service.PaymentService;
 import model.User;
 import service.StudentService;
 import service.BookingService;
 import service.DropdownService;
+import service.RatingService;
 
 public class StudentMenuForm extends javax.swing.JFrame {
 
@@ -32,6 +45,8 @@ public class StudentMenuForm extends javax.swing.JFrame {
             DateTimeFormatter.ofPattern("EEEE, d MMM yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter CLASS_TIME =
             DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
+    private static final DateTimeFormatter RATED_DATE =
+            DateTimeFormatter.ofPattern("d MMM uuuu, h:mm a", Locale.ENGLISH);
 
     private final User currentStudent;
 
@@ -64,6 +79,8 @@ public class StudentMenuForm extends javax.swing.JFrame {
         javax.swing.JButton btnBookings = UiTheme.createNavigationButton("My Bookings");
         javax.swing.JButton btnCancelBooking =
                 UiTheme.createNavigationButton("Cancel Booking");
+        javax.swing.JButton btnReschedule =
+                UiTheme.createNavigationButton("Reschedule Booking");
         javax.swing.JButton btnPayments = UiTheme.createNavigationButton("Payments");
         javax.swing.JButton btnRating = UiTheme.createNavigationButton("Submit Rating");
         javax.swing.JButton btnAttendance = UiTheme.createNavigationButton("Attendance History");
@@ -79,9 +96,15 @@ public class StudentMenuForm extends javax.swing.JFrame {
         navigation.add(Box.createRigidArea(new Dimension(0, 4)));
         navigation.add(btnCancelBooking);
         navigation.add(Box.createRigidArea(new Dimension(0, 4)));
+        navigation.add(btnReschedule);
+        navigation.add(Box.createRigidArea(new Dimension(0, 4)));
         navigation.add(btnPayments);
         navigation.add(Box.createRigidArea(new Dimension(0, 4)));
         navigation.add(btnRating);
+        navigation.add(Box.createRigidArea(new Dimension(0, 4)));
+        javax.swing.JButton btnRatingHistory =
+                UiTheme.createNavigationButton("Rating History");
+        navigation.add(btnRatingHistory);
         navigation.add(Box.createRigidArea(new Dimension(0, 4)));
         navigation.add(btnAttendance);
         sidebar.add(navigation, BorderLayout.CENTER);
@@ -133,8 +156,10 @@ public class StudentMenuForm extends javax.swing.JFrame {
         btnClasses.addActionListener(evt -> showAvailableClasses());
         btnBookings.addActionListener(evt -> showMyBookings());
         btnCancelBooking.addActionListener(evt -> showCancelBookingDialog());
+        btnReschedule.addActionListener(evt -> showRescheduleDialog());
         btnPayments.addActionListener(evt -> showPayments());
         btnRating.addActionListener(evt -> showRatingDialog());
+        btnRatingHistory.addActionListener(evt -> showRatingHistory());
         btnAttendance.addActionListener(evt -> showAttendanceHistory());
         btnOverview.addActionListener(evt -> {
             StudentMenuForm refreshed = new StudentMenuForm(currentStudent);
@@ -146,7 +171,8 @@ public class StudentMenuForm extends javax.swing.JFrame {
 
     private DefaultTableModel createUpcomingClassesModel() {
         DefaultTableModel model = new DefaultTableModel(
-                new Object[]{"Class", "Discipline", "Instructor", "Date", "Time"}, 0) {
+                new Object[]{"Class", "Discipline", "Instructor", "Date",
+                    "Time", "Places Remaining"}, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
@@ -165,7 +191,8 @@ public class StudentMenuForm extends javax.swing.JFrame {
                 model.addRow(new Object[]{schedule.getClassName(),
                     lookups.getDiscipline(schedule.getClassName()), instructor,
                     schedule.getDate().format(CLASS_DATE),
-                    schedule.getStartTime().format(CLASS_TIME)});
+                    schedule.getStartTime().format(CLASS_TIME),
+                    new BookingService().getRemainingPlaces(schedule.getClassId())});
             }
         } catch (IllegalStateException ex) {
             JOptionPane.showMessageDialog(this,
@@ -224,7 +251,8 @@ public class StudentMenuForm extends javax.swing.JFrame {
         };
         try {
             for (ComboItem option : new DropdownService()
-                    .getStudentBookingOptions(currentStudent.getUserId())) {
+                    .getStudentBookingOptions(
+                            SessionContext.fromUser(currentStudent))) {
                 model.addRow(new Object[]{option.toString()});
             }
         } catch (IllegalStateException ex) {
@@ -264,46 +292,30 @@ public class StudentMenuForm extends javax.swing.JFrame {
     }
 
     private int countStudentPayments() {
-        int count = 0;
         if (currentStudent == null) {
             return 0;
         }
-        try (BufferedReader reader = new BufferedReader(
-                new FileReader("data/payments.txt"))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String[] data = line.split(",", -1);
-                if (data.length >= 1
-                        && data[0].trim().equalsIgnoreCase(currentStudent.getUserId())) {
-                    count++;
-                }
-            }
-        } catch (Exception ignored) {
+        try {
+            return new PaymentService().getStudentPayments(
+                    SessionContext.fromUser(currentStudent)).size();
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            return 0;
         }
-        return count;
     }
 
     private String totalStudentPayments() {
-        java.math.BigDecimal total = java.math.BigDecimal.ZERO;
         if (currentStudent == null) {
             return "0.00";
         }
-        try (BufferedReader reader = new BufferedReader(
-                new FileReader("data/payments.txt"))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String[] data = line.split(",", -1);
-                if (data.length >= 2
-                        && data[0].trim().equalsIgnoreCase(currentStudent.getUserId())) {
-                    try {
-                        total = total.add(new java.math.BigDecimal(data[1].trim()));
-                    } catch (NumberFormatException ignored) {
-                    }
-                }
-            }
+        try {
+            java.math.BigDecimal total = new PaymentService()
+                    .getStudentPayments(SessionContext.fromUser(currentStudent))
+                    .stream().map(Payment::getAmount)
+                    .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+            return total.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
         } catch (Exception ignored) {
+            return "0.00";
         }
-        return total.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
     }
 
     private void showBookingDialog() {
@@ -341,15 +353,19 @@ public class StudentMenuForm extends javax.swing.JFrame {
                 return;
             }
             boolean booked = new BookingService().bookClass(
-                    currentStudent.getUserId(), selected.getId());
+                    SessionContext.fromUser(currentStudent), selected.getId());
             if (booked) {
                 JOptionPane.showMessageDialog(this, "Class booked successfully.",
                         "Booking", JOptionPane.INFORMATION_MESSAGE);
                 dialog.dispose();
                 refreshDashboard();
             } else {
+                boolean isFull = new BookingService()
+                        .getRemainingPlaces(selected.getId()) == 0;
                 JOptionPane.showMessageDialog(dialog,
-                        "The class is no longer available or is already booked.",
+                        isFull
+                                ? "This class has reached its maximum capacity."
+                                : "The class is no longer available or is already booked.",
                         "Booking", JOptionPane.ERROR_MESSAGE);
             }
         });
@@ -365,7 +381,7 @@ public class StudentMenuForm extends javax.swing.JFrame {
         List<ComboItem> bookings;
         try {
             bookings = new DropdownService().getActiveBookingOptions(
-                    currentStudent.getUserId());
+                    SessionContext.fromUser(currentStudent));
         } catch (IllegalStateException ex) {
             showDropdownError(ex);
             return;
@@ -400,7 +416,7 @@ public class StudentMenuForm extends javax.swing.JFrame {
                 return;
             }
             boolean cancelled = new BookingService().cancelBooking(
-                    currentStudent.getUserId(), selected.getId());
+                    SessionContext.fromUser(currentStudent), selected.getId());
             if (cancelled) {
                 JOptionPane.showMessageDialog(dialog,
                         "Booking cancelled successfully.", "Cancellation",
@@ -411,6 +427,109 @@ public class StudentMenuForm extends javax.swing.JFrame {
                 JOptionPane.showMessageDialog(dialog,
                         "The booking could not be cancelled. Refresh and try again.",
                         "Cancellation", JOptionPane.ERROR_MESSAGE);
+            }
+        });
+    }
+
+    private void showRescheduleDialog() {
+        if (currentStudent == null) {
+            JOptionPane.showMessageDialog(this,
+                    "Student account details unavailable.");
+            return;
+        }
+
+        DropdownService lookups = new DropdownService();
+        List<ComboItem> bookings;
+        try {
+            bookings = lookups.getActiveBookingOptions(
+                    SessionContext.fromUser(currentStudent));
+        } catch (IllegalStateException ex) {
+            showDropdownError(ex);
+            return;
+        }
+        JComboBox<ComboItem> currentChoice = new JComboBox<>();
+        JComboBox<ComboItem> replacementChoice = new JComboBox<>();
+        populateChoices(currentChoice, "-- Select a booking --", bookings);
+        populateChoices(replacementChoice, "-- Select a replacement class --",
+                java.util.Collections.emptyList());
+        JLabel currentDetails = new JLabel("Select a booking to view its details.");
+        currentChoice.addActionListener(event -> {
+            ComboItem selected = (ComboItem) currentChoice.getSelectedItem();
+            if (selected == null || selected.getId().isEmpty()) {
+                currentDetails.setText("Select a booking to view its details.");
+                populateChoices(replacementChoice,
+                        "-- Select a replacement class --",
+                        java.util.Collections.emptyList());
+                return;
+            }
+            try {
+                ClassSchedule schedule = lookups.getClassSchedule(selected.getId());
+                if (schedule == null) {
+                    currentDetails.setText("Class details are unavailable.");
+                    return;
+                }
+                currentDetails.setText("<html><b>" + schedule.getClassName()
+                        + "</b> (" + lookups.getDiscipline(schedule.getClassName())
+                        + ")<br>Instructor: "
+                        + lookups.getInstructorName(schedule.getInstructorId())
+                        + "<br>Current date: " + schedule.getDate()
+                        + "<br>Current time: "
+                        + schedule.getStartTime().format(CLASS_TIME) + "</html>");
+                populateChoices(replacementChoice,
+                        "-- Select a replacement class --",
+                        lookups.getReschedulableClassOptions(
+                                SessionContext.fromUser(currentStudent),
+                                selected.getId()));
+            } catch (IllegalArgumentException | IllegalStateException ex) {
+                showDropdownError(new IllegalStateException(ex.getMessage(), ex));
+            }
+        });
+
+        JPanel form = new JPanel(new GridLayout(0, 2, 10, 8));
+        form.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        form.add(new JLabel("Active booking"));
+        form.add(currentChoice);
+        form.add(new JLabel("Current class details"));
+        form.add(currentDetails);
+        form.add(new JLabel("Eligible replacement"));
+        form.add(replacementChoice);
+        if (bookings.isEmpty()) {
+            form.add(new JLabel("You have no active bookings to reschedule."));
+            form.add(new JLabel(""));
+        }
+        javax.swing.JButton btnReschedule = UiTheme.createButton(
+                "Reschedule Booking", UiTheme.PRIMARY);
+        btnReschedule.setEnabled(!bookings.isEmpty());
+        showChoiceDialog("Reschedule Booking", form, btnReschedule, dialog -> {
+            ComboItem current = (ComboItem) currentChoice.getSelectedItem();
+            ComboItem replacement = (ComboItem) replacementChoice.getSelectedItem();
+            if (current == null || current.getId().isEmpty()
+                    || replacement == null || replacement.getId().isEmpty()) {
+                JOptionPane.showMessageDialog(dialog,
+                        "Select the current booking and an eligible replacement.",
+                        "Reschedule Booking", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            if (JOptionPane.showConfirmDialog(dialog,
+                    "Reschedule this booking to " + replacement + "?",
+                    "Confirm Reschedule", JOptionPane.YES_NO_OPTION,
+                    JOptionPane.QUESTION_MESSAGE) != JOptionPane.YES_OPTION) {
+                return;
+            }
+            boolean rescheduled = new BookingService().rescheduleBooking(
+                    SessionContext.fromUser(currentStudent), current.getId(),
+                    replacement.getId());
+            if (rescheduled) {
+                JOptionPane.showMessageDialog(dialog,
+                        "Booking rescheduled successfully.",
+                        "Reschedule Booking", JOptionPane.INFORMATION_MESSAGE);
+                dialog.dispose();
+                refreshDashboard();
+            } else {
+                JOptionPane.showMessageDialog(dialog,
+                        "The replacement is full, conflicts with another booking, "
+                        + "or is no longer available.",
+                        "Reschedule Booking", JOptionPane.ERROR_MESSAGE);
             }
         });
     }
@@ -466,30 +585,165 @@ public class StudentMenuForm extends javax.swing.JFrame {
             JOptionPane.showMessageDialog(this, "Student account details unavailable.");
             return;
         }
-        DefaultTableModel model = new DefaultTableModel(
-                new Object[]{"Amount", "Payment Date"}, 0) {
+        new StudentPaymentForm(currentStudent).setVisible(true);
+    }
+
+    private void showRatingHistory() {
+        if (currentStudent == null) {
+            JOptionPane.showMessageDialog(this,
+                    "Student account details unavailable.");
+            return;
+        }
+
+        List<Rating> ratings;
+        try {
+            ratings = new RatingService().getStudentRatings(
+                    currentStudent);
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            JOptionPane.showMessageDialog(this,
+                    "Could not load your rating history: " + ex.getMessage(),
+                    "Rating History", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        DefaultTableModel model = new DefaultTableModel(new Object[]{
+            "Instructor", "Class", "Discipline", "Class Date",
+            "Class Time", "Score", "Rated Date"
+        }, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
             }
         };
-        int records = 0;
-        for (String[] payment : new PaymentService().readPayments()) {
-            if (payment[0].trim().equalsIgnoreCase(currentStudent.getUserId())) {
-                model.addRow(new Object[]{payment[1], payment[2]});
-                records++;
+        DropdownService lookups = new DropdownService();
+        TreeSet<String> disciplines = new TreeSet<>(
+                String.CASE_INSENSITIVE_ORDER);
+        try {
+            for (Rating rating : ratings) {
+                ClassSchedule schedule = rating.getClassId().isEmpty()
+                        ? null : lookups.getClassSchedule(rating.getClassId());
+                String className = schedule == null
+                        ? "Class details unavailable" : schedule.getClassName();
+                String discipline = schedule == null
+                        ? "Unavailable" : lookups.getDiscipline(className);
+                disciplines.add(discipline);
+                model.addRow(new Object[]{
+                    rating.getInstructorId().isEmpty() ? "Unavailable"
+                            : lookups.getInstructorName(rating.getInstructorId()),
+                    className,
+                    discipline,
+                    schedule == null ? "Unavailable"
+                            : schedule.getDate().format(CLASS_DATE),
+                    schedule == null ? "Unavailable"
+                            : schedule.getStartTime().format(CLASS_TIME),
+                    rating.getValue() + " / 5",
+                    rating.getRatedAt().equals(LocalDateTime.MIN)
+                            ? "Not recorded"
+                            : rating.getRatedAt().format(RATED_DATE)
+                });
             }
-        }
-        if (records == 0) {
-            model.addRow(new Object[]{"No payment records", ""});
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            JOptionPane.showMessageDialog(this,
+                    "Could not load rating details: " + ex.getMessage(),
+                    "Rating History", JOptionPane.ERROR_MESSAGE);
+            return;
         }
 
         JTable table = new JTable(model);
         UiTheme.styleTable(table);
-        JScrollPane scroll = UiTheme.createTableScroll(table);
-        scroll.setPreferredSize(new java.awt.Dimension(520, 300));
-        JOptionPane.showMessageDialog(this, scroll, "My Payment History",
-                JOptionPane.PLAIN_MESSAGE);
+        TableRowSorter<DefaultTableModel> sorter =
+                new TableRowSorter<>(model);
+        table.setRowSorter(sorter);
+        JTextField search = new JTextField(22);
+        JComboBox<String> disciplineFilter = new JComboBox<>();
+        disciplineFilter.addItem("All disciplines");
+        for (String discipline : disciplines) {
+            disciplineFilter.addItem(discipline);
+        }
+        JComboBox<String> scoreFilter = new JComboBox<>();
+        scoreFilter.addItem("All scores");
+        for (int score = 1; score <= 5; score++) {
+            scoreFilter.addItem(score + " / 5");
+        }
+
+        JLabel emptyState = new JLabel(model.getRowCount() == 0
+                ? "You have not submitted any ratings yet."
+                : "No ratings match the selected filters.");
+        emptyState.setForeground(UiTheme.MUTED);
+        Runnable applyFilters = () -> {
+            List<RowFilter<Object, Object>> filters = new ArrayList<>();
+            if (!search.getText().trim().isEmpty()) {
+                filters.add(RowFilter.regexFilter("(?i)"
+                        + java.util.regex.Pattern.quote(search.getText().trim())));
+            }
+            String discipline = (String) disciplineFilter.getSelectedItem();
+            if (discipline != null && !"All disciplines".equals(discipline)) {
+                filters.add(RowFilter.regexFilter("^"
+                        + java.util.regex.Pattern.quote(discipline) + "$", 2));
+            }
+            String score = (String) scoreFilter.getSelectedItem();
+            if (score != null && !"All scores".equals(score)) {
+                filters.add(RowFilter.regexFilter("^"
+                        + java.util.regex.Pattern.quote(score) + "$", 5));
+            }
+            sorter.setRowFilter(filters.isEmpty()
+                    ? null : RowFilter.andFilter(filters));
+            emptyState.setVisible(sorter.getViewRowCount() == 0);
+        };
+        search.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent event) {
+                applyFilters.run();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent event) {
+                applyFilters.run();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent event) {
+                applyFilters.run();
+            }
+        });
+        disciplineFilter.addActionListener(event -> applyFilters.run());
+        scoreFilter.addActionListener(event -> applyFilters.run());
+        applyFilters.run();
+
+        JPanel filters = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        filters.add(new JLabel("Search"));
+        filters.add(search);
+        filters.add(new JLabel("Discipline"));
+        filters.add(disciplineFilter);
+        filters.add(new JLabel("Score"));
+        filters.add(scoreFilter);
+        javax.swing.JButton close =
+                UiTheme.createButton("Close", UiTheme.MUTED);
+        close.addActionListener(event -> {
+            java.awt.Window window = javax.swing.SwingUtilities
+                    .getWindowAncestor(close);
+            if (window != null) {
+                window.dispose();
+            }
+        });
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        actions.add(close);
+
+        JPanel content = new JPanel(new BorderLayout(8, 8));
+        content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        content.add(filters, BorderLayout.NORTH);
+        JPanel results = new JPanel(new BorderLayout(8, 8));
+        results.add(UiTheme.createTableScroll(table), BorderLayout.CENTER);
+        results.add(emptyState, BorderLayout.SOUTH);
+        content.add(results, BorderLayout.CENTER);
+        content.add(actions, BorderLayout.SOUTH);
+
+        JDialog dialog = new JDialog(this, "My Rating History", true);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        dialog.setContentPane(content);
+        dialog.setSize(1000, 480);
+        dialog.setLocationRelativeTo(this);
+        dialog.setVisible(true);
     }
 
     private void showRatingDialog() {
@@ -501,7 +755,7 @@ public class StudentMenuForm extends javax.swing.JFrame {
         List<ComboItem> instructors;
         try {
             instructors = new DropdownService().getEligibleRatingOptions(
-                    currentStudent.getUserId());
+                    SessionContext.fromUser(currentStudent));
         } catch (IllegalStateException | IllegalArgumentException ex) {
             JOptionPane.showMessageDialog(this,
                     "Could not load eligible instructor/class ratings: "
@@ -546,7 +800,8 @@ public class StudentMenuForm extends javax.swing.JFrame {
                 return;
             }
             boolean saved = new StudentService().submitRating(
-                    currentStudent.getUserId(), instructorId, selected.getId(),
+                    SessionContext.fromUser(currentStudent), instructorId,
+                    selected.getId(),
                     String.valueOf(rating.getSelectedItem()));
             if (saved) {
                 JOptionPane.showMessageDialog(dialog, "Rating submitted successfully.",
@@ -566,7 +821,9 @@ public class StudentMenuForm extends javax.swing.JFrame {
                     "Student account details unavailable.");
             return;
         }
-        new AttendanceTableDialog(this, currentStudent.getUserId(), true)
+        new AttendanceTableDialog(this,
+                SessionContext.fromUser(currentStudent),
+                currentStudent.getUserId(), true)
                 .setVisible(true);
     }
 

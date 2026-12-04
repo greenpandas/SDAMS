@@ -21,11 +21,13 @@ import javax.swing.event.ListSelectionEvent;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableRowSorter;
 import model.User;
+import model.SessionContext;
 import service.IdGenerator;
 import service.ManagerService;
 
 public class AdminManagementForm extends javax.swing.JFrame {
 
+    private final SessionContext session;
     private JTextField txtAdminId;
     private JTextField txtName;
     private JTextField txtUsername;
@@ -42,6 +44,11 @@ public class AdminManagementForm extends javax.swing.JFrame {
     private String proposedAdminId = "";
 
     public AdminManagementForm() {
+        this(null);
+    }
+
+    public AdminManagementForm(SessionContext session) {
+        this.session = session;
         UiTheme.applyDefaults();
         initComponents();
         setTitle("SDAMS - Administrator Management");
@@ -206,7 +213,7 @@ public class AdminManagementForm extends javax.swing.JFrame {
         }
         boolean added;
         try {
-            added = new ManagerService().addAdministrator(
+            added = new ManagerService().addAdministrator(session,
                     txtAdminId.getText().trim(),
                     txtName.getText().trim(),
                     txtUsername.getText().trim(),
@@ -238,7 +245,7 @@ public class AdminManagementForm extends javax.swing.JFrame {
             return;
         }
         String administratorId = txtAdminId.getText().trim();
-        boolean updated = new ManagerService().updateAdministrator(
+        boolean updated = new ManagerService().updateAdministrator(session,
                 administratorId,
                 txtName.getText().trim(),
                 txtUsername.getText().trim(),
@@ -266,7 +273,7 @@ public class AdminManagementForm extends javax.swing.JFrame {
                 "Confirm Delete", JOptionPane.YES_NO_OPTION,
                 JOptionPane.WARNING_MESSAGE);
         if (result == JOptionPane.YES_OPTION) {
-            if (new ManagerService().deleteAdministrator(id)) {
+            if (new ManagerService().deleteAdministrator(session, id)) {
                 JOptionPane.showMessageDialog(this,
                         "Administrator deleted successfully.");
                 loadAdministrators();

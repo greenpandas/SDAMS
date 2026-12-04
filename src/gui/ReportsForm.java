@@ -1,11 +1,17 @@
 package gui;
 
+import filehandling.FileManager;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.GridLayout;
+import java.time.LocalDate;
+import java.time.Month;
+import java.time.format.TextStyle;
 import java.util.ArrayList;
+import java.util.Locale;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -13,28 +19,48 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.table.DefaultTableModel;
-import filehandling.FileManager;
+import model.RevenueReport;
+import model.SessionContext;
 import model.User;
-import service.PaymentService;
+import service.RevenueReportService;
 
 public class ReportsForm extends JFrame {
 
-    private final DefaultTableModel reportModel =
-            new DefaultTableModel(new Object[]{"Report", "Value"}, 0) {
-                @Override
-                public boolean isCellEditable(int row, int column) {
-                    return false;
-                }
-            };
+    private final SessionContext session;
+    private final RevenueReportService reports = new RevenueReportService();
+    private final JComboBox<String> periodChoice = new JComboBox<>(
+            new String[]{"Monthly", "Yearly", "All Time"});
+    private final JComboBox<String> monthChoice = new JComboBox<>();
+    private final JComboBox<Integer> yearChoice = new JComboBox<>();
+    private final JLabel periodLabel = new JLabel("Report period");
+    private final JLabel monthLabel = new JLabel("Month");
+    private final JLabel yearLabel = new JLabel("Year");
+    private final DefaultTableModel reportModel = new DefaultTableModel(
+            new Object[]{"Report", "Value"}, 0) {
+        @Override
+        public boolean isCellEditable(int row, int column) {
+            return false;
+        }
+    };
     private final JTable reportTable = new JTable(reportModel);
+    private final JButton exportButton =
+            UiTheme.createPrimaryButton("Export Filtered CSV");
+    private boolean periodOptionsLoaded;
 
     public ReportsForm() {
+        this(null);
+    }
+
+    public ReportsForm(SessionContext session) {
+        this.session = session;
         UiTheme.applyDefaults();
         initComponents();
         setTitle("SDAMS - Reports");
-        setSize(900, 560);
-        setMinimumSize(new Dimension(760, 480));
+        setSize(980, 620);
+        setMinimumSize(new Dimension(820, 540));
         setLocationRelativeTo(null);
+        loadPeriodOptions();
+        updatePeriodControls();
         showRevenueReport();
     }
 
@@ -42,98 +68,143 @@ public class ReportsForm extends JFrame {
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         JPanel root = new JPanel(new BorderLayout());
         root.setBackground(UiTheme.CONTENT);
-        root.add(UiTheme.createHeader("Reports",
-                "Operational summaries for the academy"), BorderLayout.NORTH);
+        root.add(UiTheme.createHeader("Manager Reports",
+                "Revenue and registration summaries by reporting period"),
+                BorderLayout.NORTH);
 
-        JPanel cards = new JPanel(new GridLayout(1, 2, 18, 18));
-        cards.setOpaque(false);
-        cards.setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
-        cards.add(UiTheme.createStatCard("Total Revenue",
-                "RM " + UiTheme.readPaymentRevenueExact("data/payments.txt").toPlainString(),
-                "From payment records"));
-        java.math.BigDecimal revenue =
-                UiTheme.readPaymentRevenueExact("data/payments.txt");
-        int paymentCount = UiTheme.countLines("data/payments.txt");
-        java.math.BigDecimal average = paymentCount == 0
-                ? java.math.BigDecimal.ZERO
-                : revenue.divide(java.math.BigDecimal.valueOf(paymentCount),
-                        2, java.math.RoundingMode.HALF_UP);
-        cards.add(UiTheme.createStatCard("Average Payment",
-                "RM " + average.toPlainString(),
-                paymentCount + " total payments"));
-        root.add(cards, BorderLayout.CENTER);
-
-        JPanel south = new JPanel(new BorderLayout(12, 12));
-        south.setOpaque(false);
-        south.setBorder(BorderFactory.createEmptyBorder(0, 24, 24, 24));
+        JPanel filters = new JPanel(new GridLayout(2, 3, 10, 6));
+        filters.setOpaque(false);
+        filters.setBorder(BorderFactory.createEmptyBorder(18, 24, 10, 24));
+        filters.add(periodLabel);
+        filters.add(monthLabel);
+        filters.add(yearLabel);
+        filters.add(periodChoice);
+        filters.add(monthChoice);
+        filters.add(yearChoice);
+        root.add(filters, BorderLayout.CENTER);
 
         UiTheme.styleTable(reportTable);
-        JScrollPane tableScroll = new JScrollPane(reportTable);
-        tableScroll.setBorder(BorderFactory.createLineBorder(UiTheme.BORDER));
-        tableScroll.setPreferredSize(new Dimension(0, 190));
-        south.add(tableScroll, BorderLayout.CENTER);
+        JPanel results = new JPanel(new BorderLayout(0, 12));
+        results.setOpaque(false);
+        results.setBorder(BorderFactory.createEmptyBorder(0, 24, 20, 24));
+        results.add(new JScrollPane(reportTable), BorderLayout.CENTER);
 
-        JPanel actions = new JPanel(new GridLayout(1, 4, 10, 10));
+        JPanel actions = new JPanel(new GridLayout(1, 3, 10, 10));
         actions.setOpaque(false);
-        JButton revenueButton =
-                UiTheme.createButton("Revenue Report", UiTheme.PRIMARY);
-        JButton staffButton =
-                UiTheme.createButton("Staff Report", UiTheme.PRIMARY);
-        JButton exportButton =
-                UiTheme.createButton("Export Payments CSV", UiTheme.WARNING);
-        JButton backButton =
-                UiTheme.createButton("Back", new java.awt.Color(71, 85, 105));
+        JButton revenueButton = UiTheme.createPrimaryButton("Revenue Report");
+        JButton staffButton = UiTheme.createSecondaryButton("Staff Report");
+        JButton backButton = UiTheme.createSecondaryButton("Back");
         actions.add(revenueButton);
         actions.add(staffButton);
         actions.add(exportButton);
         actions.add(backButton);
-        south.add(actions, BorderLayout.SOUTH);
-
-        root.add(south, BorderLayout.SOUTH);
+        results.add(actions, BorderLayout.SOUTH);
+        root.add(results, BorderLayout.SOUTH);
         setContentPane(root);
 
-        revenueButton.addActionListener(evt -> showRevenueReport());
-        staffButton.addActionListener(evt -> showStaffReport());
-        exportButton.addActionListener(evt -> exportPaymentsCsv());
-        backButton.addActionListener(evt -> dispose());
+        periodChoice.addActionListener(event -> {
+            updatePeriodControls();
+            if (periodOptionsLoaded) {
+                showRevenueReport();
+            }
+        });
+        monthChoice.addActionListener(event -> {
+            if (periodOptionsLoaded) {
+                showRevenueReport();
+            }
+        });
+        yearChoice.addActionListener(event -> {
+            if (periodOptionsLoaded) {
+                showRevenueReport();
+            }
+        });
+        revenueButton.addActionListener(event -> showRevenueReport());
+        staffButton.addActionListener(event -> showStaffReport());
+        exportButton.addActionListener(event -> exportPaymentsCsv());
+        backButton.addActionListener(event -> dispose());
     }
 
-    private void exportPaymentsCsv() {
-        boolean exported = new PaymentService().exportPaymentsCsv();
-        if (exported) {
-            java.io.File report = new java.io.File(
-                    "reports/payments_report.csv");
-            JOptionPane.showMessageDialog(this,
-                    "Payments CSV exported successfully:\n"
-                            + report.getAbsolutePath(),
-                    "CSV Export", JOptionPane.INFORMATION_MESSAGE);
-        } else {
-            JOptionPane.showMessageDialog(this,
-                    "CSV export failed. Verify that payments.txt is readable "
-                            + "and contains at least one valid payment record.",
-                    "CSV Export", JOptionPane.ERROR_MESSAGE);
+    private void loadPeriodOptions() {
+        LocalDate today = LocalDate.now();
+        for (Month month : Month.values()) {
+            monthChoice.addItem(month.getDisplayName(TextStyle.FULL,
+                    Locale.ENGLISH));
         }
+        monthChoice.setSelectedIndex(today.getMonthValue() - 1);
+        for (int year = today.getYear() - 10; year <= today.getYear() + 2; year++) {
+            yearChoice.addItem(year);
+        }
+        yearChoice.setSelectedItem(today.getYear());
+        periodOptionsLoaded = true;
+    }
+
+    private void updatePeriodControls() {
+        String period = String.valueOf(periodChoice.getSelectedItem());
+        boolean monthly = "Monthly".equals(period);
+        boolean yearly = "Yearly".equals(period);
+        monthLabel.setVisible(monthly);
+        monthChoice.setVisible(monthly);
+        yearLabel.setVisible(monthly || yearly);
+        yearChoice.setVisible(monthly || yearly);
+    }
+
+    private int selectedMonth() {
+        return monthChoice.getSelectedIndex() + 1;
+    }
+
+    private int selectedYear() {
+        Integer selected = (Integer) yearChoice.getSelectedItem();
+        return selected == null ? LocalDate.now().getYear() : selected;
     }
 
     private void showRevenueReport() {
         reportModel.setRowCount(0);
-        java.math.BigDecimal revenue =
-                UiTheme.readPaymentRevenueExact("data/payments.txt");
-        int payments = UiTheme.countLines("data/payments.txt");
-        java.math.BigDecimal average = payments == 0
-                ? java.math.BigDecimal.ZERO
-                : revenue.divide(java.math.BigDecimal.valueOf(payments),
-                        2, java.math.RoundingMode.HALF_UP);
-        reportModel.addRow(new Object[]{"Total Revenue",
-                "RM " + revenue.toPlainString()});
-        reportModel.addRow(new Object[]{"Total Payments",
-                String.valueOf(payments)});
-        reportModel.addRow(new Object[]{"Average Payment",
-                "RM " + average.toPlainString()});
+        try {
+            RevenueReport report = reports.createReport(session,
+                    String.valueOf(periodChoice.getSelectedItem()),
+                    selectedMonth(), selectedYear());
+            reportModel.addRow(new Object[]{"Selected Period", report.getPeriod()});
+            reportModel.addRow(new Object[]{"Payment Transactions",
+                report.getPaymentCount()});
+            reportModel.addRow(new Object[]{"Class Registrations",
+                report.getRegistrationCount()});
+            reportModel.addRow(new Object[]{"Total Revenue",
+                "RM " + report.getTotalRevenue().toPlainString()});
+            reportModel.addRow(new Object[]{"Average Payment",
+                "RM " + report.getAveragePayment().toPlainString()});
+            reportModel.addRow(new Object[]{"Malformed Payment Rows",
+                report.getMalformedPaymentCount()});
+            exportButton.setEnabled(true);
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            reportModel.addRow(new Object[]{"Report unavailable", ex.getMessage()});
+            exportButton.setEnabled(false);
+        }
+    }
+
+    private void exportPaymentsCsv() {
+        try {
+            java.nio.file.Path output = reports.exportCsv(session,
+                    String.valueOf(periodChoice.getSelectedItem()),
+                    selectedMonth(), selectedYear());
+            JOptionPane.showMessageDialog(this,
+                    "Filtered payments CSV exported:\n" + output,
+                    "CSV Export", JOptionPane.INFORMATION_MESSAGE);
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            JOptionPane.showMessageDialog(this,
+                    "CSV export failed: " + ex.getMessage(),
+                    "CSV Export", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     private void showStaffReport() {
         reportModel.setRowCount(0);
+        try {
+            reports.createReport(session, "All Time", 1,
+                    LocalDate.now().getYear());
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            reportModel.addRow(new Object[]{"Report unavailable", ex.getMessage()});
+            return;
+        }
         int staff = 0;
         int administrators = 0;
         int instructors = 0;
@@ -142,32 +213,30 @@ public class ReportsForm extends JFrame {
         ArrayList<User> users = new FileManager().readUsers();
         for (User user : users) {
             String role = user.getRole();
-            if ("Administrator".equals(role)) {
+            if ("Administrator".equalsIgnoreCase(role)) {
                 administrators++;
                 staff++;
-            } else if ("Instructor".equals(role)) {
+            } else if ("Instructor".equalsIgnoreCase(role)) {
                 instructors++;
                 staff++;
-            } else if ("AttendanceOfficer".equals(role)
-                    || "Attendance Officer".equals(role)) {
+            } else if ("AttendanceOfficer".equalsIgnoreCase(role)
+                    || "Attendance Officer".equalsIgnoreCase(role)) {
                 attendanceOfficers++;
                 staff++;
-            } else if ("FacilitiesOfficer".equals(role)
-                    || "Facilities Officer".equals(role)) {
+            } else if ("FacilitiesOfficer".equalsIgnoreCase(role)
+                    || "Facilities Officer".equalsIgnoreCase(role)) {
                 facilitiesOfficers++;
                 staff++;
-            } else if ("Manager".equals(role)) {
+            } else if ("Manager".equalsIgnoreCase(role)) {
                 staff++;
             }
         }
-        reportModel.addRow(new Object[]{"Total Staff", String.valueOf(staff)});
-        reportModel.addRow(new Object[]{"Total Administrators",
-                String.valueOf(administrators)});
-        reportModel.addRow(new Object[]{"Total Instructors",
-                String.valueOf(instructors)});
+        reportModel.addRow(new Object[]{"Total Staff", staff});
+        reportModel.addRow(new Object[]{"Total Administrators", administrators});
+        reportModel.addRow(new Object[]{"Total Instructors", instructors});
         reportModel.addRow(new Object[]{"Total Attendance Officers",
-                String.valueOf(attendanceOfficers)});
+            attendanceOfficers});
         reportModel.addRow(new Object[]{"Total Facilities Officers",
-                String.valueOf(facilitiesOfficers)});
+            facilitiesOfficers});
     }
 }
