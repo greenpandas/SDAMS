@@ -30,11 +30,13 @@ import model.Attendance;
 import model.ClassSchedule;
 import model.SessionContext;
 import service.AttendanceService;
+import service.DataPaths;
 import service.DropdownService;
 
 public class AttendanceOfficerDashboard extends JFrame {
 
-    private static final String ATTENDANCE_FILE = "data/attendance.txt";
+    private static final String ATTENDANCE_FILE =
+            DataPaths.file("attendance.txt").toString();
 
     private JButton btnRecordAttendance;
     private JButton btnViewAttendance;

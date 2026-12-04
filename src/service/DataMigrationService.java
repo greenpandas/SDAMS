@@ -21,12 +21,14 @@ import java.util.Set;
 
 public final class DataMigrationService {
 
-    private static final Path DATA = Paths.get("data");
+    private static final Path DATA = DataPaths.dataDirectory();
     private static final Path BACKUPS = DATA.resolve("backups");
+    private final Set<String> backedUpThisRun = new HashSet<>();
     private static final Map<String, List<String>> SEED_CLASSES =
             createSeedClasses();
 
     public void migrateLegacyFiles() {
+        backedUpThisRun.clear();
         try {
             Files.createDirectories(BACKUPS);
             List<String> classes = read("classes.txt");
@@ -57,14 +59,9 @@ public final class DataMigrationService {
     }
 
     public void seedDemoData() {
+        backedUpThisRun.clear();
         try {
             Files.createDirectories(BACKUPS);
-            for (String file : Arrays.asList("users.txt", "classes.txt",
-                    "bookings.txt", "ratings.txt", "attendance.txt",
-                    "payments.txt", "equipment.txt", "issues.txt",
-                    "instructor-profiles.txt", "id-sequences.txt")) {
-                backup(file);
-            }
             List<String> users = ensureDemoUsers(read("users.txt"));
             writeSeedFile("users.txt", users, read("users.txt"));
             ensureInstructorProfiles(users);
@@ -80,7 +77,7 @@ public final class DataMigrationService {
         }
     }
 
-    private List<String> ensureDemoUsers(List<String> users) {
+    private List<String> ensureDemoUsers(List<String> users) throws IOException {
         List<String> result = new ArrayList<>(users);
         ensureRoleUsers(result, "Manager", "MGR", 1,
                 Arrays.asList("Mei Lin Tan"));
@@ -101,7 +98,7 @@ public final class DataMigrationService {
     }
 
     private void ensureRoleUsers(List<String> users, String role, String prefix,
-            int minimum, List<String> demoNames) {
+            int minimum, List<String> demoNames) throws IOException {
         int existing = userIds(users, role).size();
         int nameIndex = existing;
         while (existing < minimum) {
@@ -114,7 +111,7 @@ public final class DataMigrationService {
                 username = base + suffix++;
             }
             String id = IdGenerator.nextId(prefix);
-            IdGenerator.commitId(prefix, id);
+            commitSeededId(prefix, id);
             users.add(String.join(",", id, username, "DemoSDAMS-Only!",
                     name, role));
             existing++;
@@ -186,7 +183,7 @@ public final class DataMigrationService {
                 continue;
             }
             String paymentId = IdGenerator.nextId("PAY");
-            IdGenerator.commitId("PAY", paymentId);
+            commitSeededId("PAY", paymentId);
             String selectedClass = "Class Fee".equals(purposes.get(index))
                     ? classId : "";
             rows.add(String.join(",", paymentId,
@@ -229,7 +226,7 @@ public final class DataMigrationService {
                 continue;
             }
             String id = IdGenerator.nextId("E");
-            IdGenerator.commitId("E", id);
+            commitSeededId("E", id);
             String[] item = examples.get(index);
             rows.add(String.join(",", id, item[0], item[1], item[2],
                     item[3], item[4], item[5], LocalDate.now().toString(),
@@ -280,7 +277,7 @@ public final class DataMigrationService {
                 continue;
             }
             String issueId = IdGenerator.nextId("I");
-            IdGenerator.commitId("I", issueId);
+            commitSeededId("I", issueId);
             String equipmentId = firstEquipmentId(equipment);
             String assigned = "Open".equals(status) ? "" : officers.get(0);
             String notes = "Resolved".equals(status)
@@ -517,7 +514,7 @@ public final class DataMigrationService {
         return migrated;
     }
 
-    private List<String> migratePayments(List<String> rows) {
+    private List<String> migratePayments(List<String> rows) throws IOException {
         List<String> migrated = new ArrayList<>();
         for (String line : rows) {
             String[] fields = line.split(",", -1);
@@ -529,7 +526,7 @@ public final class DataMigrationService {
                     && !fields[1].trim().isEmpty()
                     && !fields[2].trim().isEmpty()) {
                 String paymentId = IdGenerator.nextId("PAY");
-                IdGenerator.commitId("PAY", paymentId);
+                commitSeededId("PAY", paymentId);
                 migrated.add(String.join(",", paymentId, fields[0].trim(),
                         "Other", "", fields[1].trim(), fields[2].trim(),
                         "Cash", "Migrated legacy payment"));
@@ -620,7 +617,7 @@ public final class DataMigrationService {
                     break;
                 }
                 String classId = IdGenerator.nextId("CLS");
-                IdGenerator.commitId("CLS", classId);
+                commitSeededId("CLS", classId);
                 classes.add(classId + "," + className + "," + date + ","
                         + time + "," + instructorId
                         + ",60,Scheduled,20,Main Training Hall");
@@ -637,7 +634,7 @@ public final class DataMigrationService {
         seedClassLinkedRecords(classes, instructors, students, bookingRows,
                 ratingRows, attendanceRows);
         if (!classes.equals(migratedClasses)) {
-            backup("classes.txt");
+            backupOnce("classes.txt");
             write("classes.txt", classes);
         }
         writeSeedFile("bookings.txt", bookingRows, read("bookings.txt"));
@@ -672,7 +669,7 @@ public final class DataMigrationService {
                 continue;
             }
             String classId = IdGenerator.nextId("CLS");
-            IdGenerator.commitId("CLS", classId);
+            commitSeededId("CLS", classId);
             String instructorId = instructors.get(index % instructors.size());
             String studentOne = students.get((index * 2) % students.size());
             String studentTwo = students.get((index * 2 + 1) % students.size());
@@ -862,9 +859,14 @@ public final class DataMigrationService {
     private void writeSeedFile(String name, List<String> rows,
             List<String> existingRows) throws IOException {
         if (!rows.equals(existingRows)) {
-            backup(name);
+            backupOnce(name);
             write(name, rows);
         }
+    }
+
+    private void commitSeededId(String prefix, String id) throws IOException {
+        backupOnce("id-sequences.txt");
+        IdGenerator.commitId(prefix, id);
     }
 
     private static Map<String, List<String>> createSeedClasses() {
@@ -894,8 +896,14 @@ public final class DataMigrationService {
     private void writeIfChanged(String fileName, List<String> original,
             List<String> migrated) throws IOException {
         if (!original.equals(migrated)) {
-            backup(fileName);
+            backupOnce(fileName);
             write(fileName, migrated);
+        }
+    }
+
+    private void backupOnce(String fileName) throws IOException {
+        if (backedUpThisRun.add(fileName)) {
+            backup(fileName);
         }
     }
 

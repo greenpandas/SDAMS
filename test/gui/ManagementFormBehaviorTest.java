@@ -48,7 +48,8 @@ public final class ManagementFormBehaviorTest {
     }
 
     private static void testStudentManagement() throws ReflectiveOperationException {
-        StudentManagementForm form = new StudentManagementForm();
+        StudentManagementForm form = new StudentManagementForm(
+                sessionForRole("Administrator"));
         try {
             form.setVisible(false);
             JTextField id = field(form, "txtStudentId", JTextField.class);
@@ -98,7 +99,8 @@ public final class ManagementFormBehaviorTest {
 
     private static void testAdministratorManagement()
             throws ReflectiveOperationException {
-        AdminManagementForm form = new AdminManagementForm();
+        AdminManagementForm form = new AdminManagementForm(
+                sessionForRole("Manager"));
         try {
             form.setVisible(false);
             JTextField id = field(form, "txtAdminId", JTextField.class);
@@ -189,7 +191,7 @@ public final class ManagementFormBehaviorTest {
             assertLargeNavigationButton(button(facilities, "Facility Issues"),
                     "Facility Issues navigation");
             assertLargeActionButton(button(issues, "New Issue"), "New Issue");
-            assertLargeActionButton(button(issues, "Update Issue"), "Update Issue");
+            assertLargeActionButton(button(issues, "Create Issue"), "Create Issue");
             assertLargeActionButton(button(issues, "Delete Issue"), "Delete Issue");
             assertLargeActionButton(button(issues, "Clear"), "Clear");
             assertLargeActionButton(button(issues, "Close"), "Close");
@@ -236,7 +238,8 @@ public final class ManagementFormBehaviorTest {
 
     private static void testLegacyFacilityIssues()
             throws ReflectiveOperationException {
-        FacilityIssueDialog dialog = new FacilityIssueDialog(null);
+        FacilityIssueDialog dialog = new FacilityIssueDialog(null,
+                sessionForRole("Facilities Officer"));
         try {
             DefaultTableModel model = field(dialog, "model", DefaultTableModel.class);
             JTable table = field(dialog, "table", JTable.class);
@@ -389,7 +392,8 @@ public final class ManagementFormBehaviorTest {
 
     @SuppressWarnings("unchecked")
     private static void testPaymentManagement() throws Exception {
-        PaymentManagementForm form = new PaymentManagementForm();
+        PaymentManagementForm form = new PaymentManagementForm(
+                sessionForRole("Administrator"));
         try {
             form.setVisible(false);
             JComboBox<ComboItem> students =
@@ -451,6 +455,15 @@ public final class ManagementFormBehaviorTest {
         Field field = target.getClass().getDeclaredField(name);
         field.setAccessible(true);
         return type.cast(field.get(target));
+    }
+
+    private static model.SessionContext sessionForRole(String role) {
+        return new filehandling.FileManager().readUsers().stream()
+                .filter(user -> role.equalsIgnoreCase(user.getRole()))
+                .findFirst()
+                .map(model.SessionContext::fromUser)
+                .orElseThrow(() -> new AssertionError(
+                        "A " + role + " account is required for this GUI test"));
     }
 
     private static void invoke(Object target, String methodName)

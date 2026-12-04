@@ -129,7 +129,7 @@ public class PaymentManagementForm extends JFrame {
         lblStudentOptions.setForeground(UiTheme.MUTED);
         UiTheme.styleField(txtAmount);
         UiTheme.styleField(txtPaymentDate);
-        txtPaymentDate.setToolTipText("Use yyyy-MM-dd, for example 2026-11-19");
+        txtPaymentDate.setToolTipText("Enter the date in yyyy-MM-dd format.");
 
         addField(form, c, 0, "Student account *", cmbStudent);
         c.gridy = 2;

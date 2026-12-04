@@ -147,6 +147,10 @@ The GUI uses `UiTheme` for shared colors, typography, cards, sidebars, headers a
 3. Run `src/gui/LoginForm.java`, or build and run the default Ant project.
 4. Sign in with a demo credential above.
 
+By default, SDAMS reads files from `data/` under the working directory. Set
+`SDAMS_DATA_DIR` or the JVM property `-Dsdams.dataDir` to use another data
+directory when launching the application.
+
 Alternative from a terminal that has the JDK and Ant configured:
 
 ```bash

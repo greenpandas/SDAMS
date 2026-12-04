@@ -26,9 +26,9 @@ public class BookingService {
 
     private static final Logger LOGGER =
             Logger.getLogger(BookingService.class.getName());
-    private static final Path USERS_FILE = Paths.get("data", "users.txt");
-    private static final Path CLASSES_FILE = Paths.get("data", "classes.txt");
-    private static final Path BOOKINGS_FILE = Paths.get("data", "bookings.txt");
+    private static final Path USERS_FILE = DataPaths.file("users.txt");
+    private static final Path CLASSES_FILE = DataPaths.file("classes.txt");
+    private static final Path BOOKINGS_FILE = DataPaths.file("bookings.txt");
     private static final Object BOOKING_LOCK = new Object();
 
     @Deprecated

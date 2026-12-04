@@ -17,7 +17,7 @@ import model.User;
 
 public class PaymentService {
 
-    private static final Path PAYMENTS_FILE = Paths.get("data", "payments.txt");
+    private static final Path PAYMENTS_FILE = DataPaths.file("payments.txt");
     private static final String[] PURPOSES = {
         "Membership", "Class Fee", "Equipment Fee", "Other"
     };
@@ -223,7 +223,7 @@ public class PaymentService {
 
     private boolean classExists(String classId) {
         try {
-            for (String line : Files.readAllLines(Paths.get("data", "classes.txt"),
+            for (String line : Files.readAllLines(DataPaths.file("classes.txt"),
                     StandardCharsets.UTF_8)) {
                 String[] fields = line.split(",", -1);
                 if (fields.length >= 4

@@ -96,7 +96,7 @@ public class StudentService {
         }
 
         try (BufferedReader reader = new BufferedReader(
-                new FileReader("data/ratings.txt"))) {
+                new FileReader(DataPaths.file("ratings.txt").toFile()))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 String[] data = line.split(",", -1);
@@ -257,11 +257,11 @@ public class StudentService {
         if (studentId == null || studentId.trim().isEmpty()) {
             return "Select a Student account.";
         }
-        if (hasReference(Paths.get("data", "bookings.txt"), 0, studentId)
-                || hasReference(Paths.get("data", "payments.txt"),
+        if (hasReference(DataPaths.file("bookings.txt"), 0, studentId)
+                || hasReference(DataPaths.file("payments.txt"),
                         -1, studentId)
-                || hasReference(Paths.get("data", "attendance.txt"), 0, studentId)
-                || hasReference(Paths.get("data", "ratings.txt"), 0, studentId)) {
+                || hasReference(DataPaths.file("attendance.txt"), 0, studentId)
+                || hasReference(DataPaths.file("ratings.txt"), 0, studentId)) {
             return "This Student has operational history (bookings, payments, "
                     + "attendance or ratings) and cannot be deleted.";
         }
@@ -315,238 +315,34 @@ public class StudentService {
                 || value.contains("\r");
     }
 
+    @Deprecated
     public void addStudent() {
-
-        Scanner scanner = new Scanner(System.in);
-
-        System.out.println("\n===== ADD STUDENT =====");
-
-        System.out.print("Student ID: ");
-        String studentId = scanner.nextLine();
-
-        System.out.print("Name: ");
-        String name = scanner.nextLine();
-
-        System.out.print("Username: ");
-        String username = scanner.nextLine();
-
-        System.out.print("Password: ");
-        String password = scanner.nextLine();
-        
-        if(studentId.isEmpty()
-        || name.isEmpty()
-        || username.isEmpty()
-        || password.isEmpty()) {
-
-        System.out.println(
-            "All fields are required."
-        );
-
-        return;
-}
-
-        FileManager fileManager = new FileManager();
-
-        String record =
-                studentId + "," +
-                username + "," +
-                password + "," +
-                name + "," +
-                "Student";
-
-        fileManager.saveUser(record);
-
-        System.out.println("\nStudent Added Successfully!");
+        throw legacyConsoleDisabled();
     }
 
+    @Deprecated
     public void viewStudents() {
-
-        FileManager fileManager = new FileManager();
-
-        ArrayList<User> users = fileManager.readUsers();
-
-        System.out.println("\n===== STUDENT LIST =====");
-
-        for (User user : users) {
-
-            if (user.getRole().equals("Student")) {
-
-                System.out.println(
-                        user.getUserId()
-                        + " | "
-                        + user.getName()
-                        + " | "
-                        + user.getUsername()
-                );
-            }
-        }
+        throw legacyConsoleDisabled();
     }
 
+    @Deprecated
     public void searchStudent() {
-
-        Scanner scanner = new Scanner(System.in);
-
-        System.out.print("\nEnter Student ID: ");
-
-        String searchId = scanner.nextLine();
-
-        FileManager fileManager = new FileManager();
-
-        ArrayList<User> users = fileManager.readUsers();
-
-        boolean found = false;
-
-        for (User user : users) {
-
-            if (user.getRole().equals("Student")
-                    && user.getUserId().equals(searchId)) {
-
-                System.out.println("\nStudent Found:");
-
-                System.out.println(
-                        user.getUserId()
-                        + " | "
-                        + user.getName()
-                        + " | "
-                        + user.getUsername()
-                );
-
-                found = true;
-                break;
-            }
-        }
-
-        if (!found) {
-
-            System.out.println("Student not found.");
-        }
+        throw legacyConsoleDisabled();
     }
 
+    @Deprecated
     public void updateStudent() {
-        Scanner scanner = new Scanner(System.in);
-
-    System.out.print("\nEnter Student ID to update: ");
-    String adminId = scanner.nextLine();
-
-    FileManager fileManager = new FileManager();
-
-    ArrayList<User> users = fileManager.readUsers();
-
-    boolean found = false;
-
-    for (User user : users) {
-
-        if (user.getRole().equals("Student")
-                && user.getUserId().equals(adminId)) {
-
-            System.out.print("New Name: ");
-            String newName = scanner.nextLine();
-
-            System.out.print("New Username: ");
-            String newUsername = scanner.nextLine();
-
-            System.out.print("New Password: ");
-            String newPassword = scanner.nextLine();
-
-            user.setName(newName);
-            user.setUsername(newUsername);
-            user.setPassword(newPassword);
-
-            found = true;
-
-            break;
-        }
+        throw legacyConsoleDisabled();
     }
 
-    if (found) {
-
-        fileManager.overwriteUsers(users);
-
-        System.out.println(
-                "Student updated successfully."
-        );
-
-    } else {
-
-        System.out.println(
-                "Student not found."
-        );
-    }
-    }
-
+    @Deprecated
     public void deleteStudent() {
-        Scanner scanner = new Scanner(System.in);
-
-    System.out.print("\nEnter Student ID to delete: ");
-
-    String adminId = scanner.nextLine();
-
-    FileManager fileManager = new FileManager();
-
-    ArrayList<User> users =
-            fileManager.readUsers();
-
-    boolean removed = false;
-
-    for (int i = 0; i < users.size(); i++) {
-
-        User user = users.get(i);
-
-        if (user.getRole().equals("Student")
-                && user.getUserId().equals(adminId)) {
-
-            users.remove(i);
-
-            removed = true;
-
-            break;
-        }
+        throw legacyConsoleDisabled();
     }
-
-    if (removed) {
-
-        fileManager.overwriteUsers(users);
-
-        System.out.println(
-                "Student deleted successfully."
-        );
-
-    } else {
-
-        System.out.println(
-                "Student not found."
-        );
-    }
-    }
+    @Deprecated
     public void viewClasses() {
-
-    try {
-
-        BufferedReader br =
-                new BufferedReader(
-                new FileReader("data/classes.txt"));
-
-        String line;
-
-        System.out.println(
-                "\n===== AVAILABLE CLASSES ====="
-        );
-
-        while((line = br.readLine()) != null) {
-
-            System.out.println(line);
-
-        }
-
-        br.close();
-
-    } catch(Exception e) {
-
-        System.out.println(
-                "Error reading classes."
-        );
+        throw legacyConsoleDisabled();
     }
-}
     @Deprecated
     public void bookClass() {
         System.out.println("Unauthenticated console booking is disabled.");
@@ -564,4 +360,10 @@ public class StudentService {
     System.out.println("Unauthenticated console payment history is disabled.");
 }
 
+
+    private UnsupportedOperationException legacyConsoleDisabled() {
+        return new UnsupportedOperationException(
+                "The legacy console workflow is disabled. "
+                + "Start SDAMS with gui.LoginForm.");
+    }
 }

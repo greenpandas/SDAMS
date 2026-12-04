@@ -20,7 +20,7 @@ import model.User;
 
 public class FacilitiesService {
 
-    private static final Path ISSUES_FILE = Paths.get("data", "issues.txt");
+    private static final Path ISSUES_FILE = DataPaths.file("issues.txt");
     private static final List<String> CATEGORIES = Arrays.asList(
             "Equipment", "Safety", "Cleaning", "Electrical", "Plumbing",
             "Structural", "Other");
@@ -376,30 +376,19 @@ public class FacilitiesService {
         }
     }
 
+    @Deprecated
     public void addEquipment() {
-        Scanner scanner = new Scanner(System.in);
-        System.out.print("Equipment ID: ");
-        String equipmentId = scanner.nextLine();
-        System.out.print("Equipment Name: ");
-        String equipmentName = scanner.nextLine();
-        System.out.println(addEquipment(equipmentId, equipmentName)
-                ? "Equipment Added Successfully!" : "Could not add equipment.");
+        throw legacyConsoleDisabled();
     }
 
+    @Deprecated
     public void viewEquipment() {
-        try (BufferedReader reader = new BufferedReader(
-                new FileReader("data/equipment.txt"))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                System.out.println(line);
-            }
-        } catch (IOException ex) {
-            System.out.println("Error reading equipment.");
-        }
+        throw legacyConsoleDisabled();
     }
 
+    @Deprecated
     public void viewIssues() {
-        System.out.println("Use the Facilities Officer dashboard to view issues.");
+        throw legacyConsoleDisabled();
     }
 
     private boolean blank(String value) {
@@ -581,5 +570,11 @@ public class FacilitiesService {
 
     private String normalizeLocation(String value) {
         return blank(value) ? "Not specified" : value.trim();
+    }
+
+    private UnsupportedOperationException legacyConsoleDisabled() {
+        return new UnsupportedOperationException(
+                "The legacy console workflow is disabled. "
+                + "Start SDAMS with gui.LoginForm.");
     }
 }

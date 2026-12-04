@@ -17,9 +17,8 @@ import filehandling.FileManager;
 
 public final class EquipmentService {
 
-    private static final Path EQUIPMENT_FILE =
-            Paths.get("data", "equipment.txt");
-    private static final Path ISSUES_FILE = Paths.get("data", "issues.txt");
+    private static final Path EQUIPMENT_FILE = DataPaths.file("equipment.txt");
+    private static final Path ISSUES_FILE = DataPaths.file("issues.txt");
     private static final List<String> CATEGORIES = Arrays.asList(
             "Protective Gear", "Training Equipment", "Mats and Flooring",
             "Fitness Equipment", "Cleaning Supplies", "Safety Equipment",
