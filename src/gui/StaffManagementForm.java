@@ -134,7 +134,7 @@ public final class StaffManagementForm extends JFrame {
     }
 
     private JPanel createActions() {
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 4));
+        JPanel actions = new JPanel(new GridLayout(2, 3, 8, 8));
         actions.setOpaque(false);
         javax.swing.JButton addNew =
                 UiTheme.createButton("Add New", UiTheme.PRIMARY);

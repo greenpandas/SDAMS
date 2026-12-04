@@ -153,7 +153,7 @@ public final class EquipmentManagementForm extends JFrame {
     }
 
     private JPanel createActionsPanel() {
-        JPanel panel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 4));
+        JPanel panel = new JPanel(new GridLayout(2, 4, 8, 8));
         panel.setOpaque(false);
         javax.swing.JButton addNew =
                 UiTheme.createButton("Add New", UiTheme.PRIMARY);

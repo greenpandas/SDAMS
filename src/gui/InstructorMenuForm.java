@@ -67,6 +67,7 @@ public class InstructorMenuForm extends javax.swing.JFrame {
         navigation.add(btnReportIssue);
         navigation.add(Box.createRigidArea(new Dimension(0, 4)));
         navigation.add(btnRatings);
+        UiTheme.fitSidebarToNavigation(sidebar, navigation);
         sidebar.add(navigation, BorderLayout.CENTER);
 
         JPanel logoutPanel = new JPanel();

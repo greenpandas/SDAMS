@@ -55,6 +55,7 @@ public class AdminMenuForm extends javax.swing.JFrame {
         navigation.add(btnPayments);
         navigation.add(Box.createRigidArea(new Dimension(0, 4)));
         navigation.add(btnStaff);
+        UiTheme.fitSidebarToNavigation(sidebar, navigation);
         sidebar.add(navigation, BorderLayout.CENTER);
 
         JPanel logoutPanel = new JPanel();

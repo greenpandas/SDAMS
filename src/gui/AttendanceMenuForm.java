@@ -36,6 +36,7 @@ public class AttendanceMenuForm extends javax.swing.JFrame {
         navigation.add(btnOverview);
         navigation.add(Box.createRigidArea(new Dimension(0, 4)));
         navigation.add(btnRecords);
+        UiTheme.fitSidebarToNavigation(sidebar, navigation);
         sidebar.add(navigation, BorderLayout.CENTER);
 
         JPanel logoutPanel = new JPanel();

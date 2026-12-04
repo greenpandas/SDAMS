@@ -119,7 +119,6 @@ public final class InstructorScheduleCreateDialog extends JDialog {
 
         JPanel buttons = new JPanel(new GridLayout(1, 3, 10, 0));
         buttons.setOpaque(false);
-        buttons.setPreferredSize(new Dimension(0, 48));
         javax.swing.JButton create = UiTheme.createPrimaryButton("Create Schedule");
         javax.swing.JButton clear = UiTheme.createSecondaryButton("Clear");
         javax.swing.JButton cancel = UiTheme.createSecondaryButton("Cancel");
