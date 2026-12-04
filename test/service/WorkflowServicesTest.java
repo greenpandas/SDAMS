@@ -296,10 +296,32 @@ public final class WorkflowServicesTest {
                 "attendance cannot be recorded for a cancelled class");
 
         FacilitiesService facilities = new FacilitiesService();
-        assertTrue(facilities.addIssue("I001", "Loose mat seam",
-                "Safety", "High", "Facilities Officer", LocalDate.now(), ""),
+        SessionContext facilitiesSession = new SessionContext(
+                "FAC001", "Lee Facilities", "Facilities Officer");
+        assertTrue(facilities.addIssue(facilitiesSession, "I001", "",
+                "Facilities Officer", "Safety", "Loose mat seam", "",
+                "Dojo A", "High", LocalDate.now(), FacilityIssue.OPEN,
+                "", "", null),
                 "new issues are created");
-        FacilityIssue newIssue = facilities.getIssues(null, null).get(0);
+        FacilityIssue newIssue = facilities.getIssues(facilitiesSession,
+                null, null, null, null).get(0);
+        boolean unauthorizedLegacyIssueRead = false;
+        try {
+            facilities.getIssues(null, null);
+        } catch (IllegalArgumentException ex) {
+            unauthorizedLegacyIssueRead = ex.getMessage().contains("session");
+        }
+        assertTrue(unauthorizedLegacyIssueRead,
+                "legacy unscoped issue reads report the missing session");
+        boolean unauthorizedIssueWrite = false;
+        try {
+            facilities.updateIssue(new SessionContext(
+                    "MGR001", "Mei Manager", "Manager"), null);
+        } catch (IllegalArgumentException ex) {
+            unauthorizedIssueWrite = ex.getMessage().contains("not authorised");
+        }
+        assertTrue(unauthorizedIssueWrite,
+                "non-Facilities sessions cannot modify facility issues");
         assertEquals(FacilityIssue.OPEN, newIssue.getStatus(),
                 "new issues start Open");
         assertEquals("Safety", newIssue.getCategory(),
@@ -312,44 +334,54 @@ public final class WorkflowServicesTest {
                 "Safety", "Loose mat seam repaired", "", "Dojo A", "Critical",
                 LocalDate.now(), FacilityIssue.RESOLVED, "FAC001",
                 "Replaced the mat", LocalDate.now());
-        assertTrue(facilities.updateIssue(updatedIssue),
+        assertTrue(facilities.updateIssue(facilitiesSession, updatedIssue),
                 "complete issue details can be edited and resolved");
-        assertEquals("Dojo A", facilities.getIssues(null, null).get(0).getLocation(),
+        assertEquals("Dojo A", facilities.getIssues(facilitiesSession,
+                null, null, null, null).get(0).getLocation(),
                 "issue location is saved");
-        assertEquals("Critical", facilities.getIssues(null, null).get(0).getPriority(),
+        assertEquals("Critical", facilities.getIssues(facilitiesSession,
+                null, null, null, null).get(0).getPriority(),
                 "issue priority is saved");
-        assertEquals("FAC001", facilities.getIssues(null, null).get(0).getAssignedTo(),
+        assertEquals("FAC001", facilities.getIssues(facilitiesSession,
+                null, null, null, null).get(0).getAssignedTo(),
                 "assigned officers are persisted by their underlying ID");
-        assertTrue(!facilities.updateIssue(new FacilityIssue("I001", "",
+        assertTrue(!facilities.updateIssue(facilitiesSession,
+                new FacilityIssue("I001", "",
                 "Facilities Officer", "Safety", "Loose mat seam repaired", "",
                 "Dojo A", "Critical", LocalDate.now(), FacilityIssue.RESOLVED,
                 "FAC999", "Replaced the mat", LocalDate.now())),
                 "issue cannot be assigned to an unknown facilities officer");
-        assertTrue(!facilities.updateIssue(new FacilityIssue("I001", "",
+        assertTrue(!facilities.updateIssue(facilitiesSession,
+                new FacilityIssue("I001", "",
                 "Facilities Officer", "Safety", "Loose mat seam repaired", "",
                 "Dojo A", "Critical", LocalDate.now(), FacilityIssue.RESOLVED,
                 "", "Replaced the mat",
                 LocalDate.now().minusDays(1))),
                 "resolved date cannot precede reported date");
-        assertEquals(1, facilities.getIssues(FacilityIssue.RESOLVED,
-                "Safety", "Critical", "mat").size(),
+        assertEquals(1, facilities.getIssues(facilitiesSession,
+                FacilityIssue.RESOLVED, "Safety", "Critical", "mat").size(),
                 "issue category, priority and text filters work together");
-        assertTrue(facilities.updateIssueStatus("I001", FacilityIssue.IN_PROGRESS,
+        assertTrue(facilities.updateIssueStatus(facilitiesSession,
+                "I001", FacilityIssue.IN_PROGRESS,
                 "", null), "issue can move to In Progress");
-        assertTrue(facilities.updateIssueStatus("I001", FacilityIssue.RESOLVED,
+        assertTrue(facilities.updateIssueStatus(facilitiesSession,
+                "I001", FacilityIssue.RESOLVED,
                 "Replaced the mat", LocalDate.now()),
                 "resolution requires notes and date");
-        assertTrue(!facilities.updateIssueStatus("I001", FacilityIssue.RESOLVED,
+        assertTrue(!facilities.updateIssueStatus(facilitiesSession,
+                "I001", FacilityIssue.RESOLVED,
                 "", LocalDate.now()), "resolution cannot omit notes");
-        assertTrue(facilities.updateIssueStatus("I001", FacilityIssue.OPEN,
+        assertTrue(facilities.updateIssueStatus(facilitiesSession,
+                "I001", FacilityIssue.OPEN,
                 "", null), "resolved issues can be reopened");
-        assertEquals("Replaced the mat", facilities.getIssues(
-                FacilityIssue.OPEN, null).get(0).getResolutionNotes(),
+        assertEquals("Replaced the mat", facilities.getIssues(facilitiesSession,
+                FacilityIssue.OPEN, null, null, null).get(0).getResolutionNotes(),
                 "reopening retains the prior resolution notes");
-        assertEquals(LocalDate.now(), facilities.getIssues(
-                FacilityIssue.OPEN, null).get(0).getResolvedDate(),
+        assertEquals(LocalDate.now(), facilities.getIssues(facilitiesSession,
+                FacilityIssue.OPEN, null, null, null).get(0).getResolvedDate(),
                 "reopening retains the prior resolution date");
-        assertEquals(1, facilities.getIssues(FacilityIssue.OPEN, "mat").size(),
+        assertEquals(1, facilities.getIssues(facilitiesSession,
+                FacilityIssue.OPEN, null, null, "mat").size(),
                 "issue list supports status and text filtering");
 
         BookingService bookings = new BookingService();
@@ -387,20 +419,34 @@ public final class WorkflowServicesTest {
                 "a replacement booking consumes the destination capacity");
 
         EquipmentService inventory = new EquipmentService();
-        Equipment heavyBag = inventory.add("Heavy Bag", "Training Equipment",
-                4, "Good", "Dojo A", 2);
+        Equipment heavyBag = inventory.addWithId(facilitiesSession,
+                IdGenerator.nextId("E"), "Heavy Bag", "Training Equipment",
+                4, "Good", "Dojo A", 2, true);
+        boolean unauthorizedEquipmentWrite = false;
+        try {
+            inventory.update(new SessionContext(
+                    "MGR001", "Mei Manager", "Manager"),
+                    new Equipment(heavyBag.getEquipmentId(), heavyBag.getName(),
+                            heavyBag.getCategory(), 4, heavyBag.getCondition(),
+                            heavyBag.getLocation(), heavyBag.getReorderLevel(),
+                            heavyBag.getLastUpdated(), true));
+        } catch (IllegalArgumentException ex) {
+            unauthorizedEquipmentWrite = ex.getMessage().contains("not authorised");
+        }
+        assertTrue(unauthorizedEquipmentWrite,
+                "non-Facilities sessions cannot modify equipment");
         assertTrue(heavyBag.getEquipmentId().matches("E\\d{3,}"),
                 "equipment identifiers are generated automatically");
         assertEquals("In Stock", heavyBag.getStockStatus(),
                 "stock above reorder level is In Stock");
-        assertTrue(inventory.update(new Equipment(heavyBag.getEquipmentId(),
+        assertTrue(inventory.update(facilitiesSession, new Equipment(heavyBag.getEquipmentId(),
                 heavyBag.getName(), heavyBag.getCategory(), 2, "Good",
                 heavyBag.getLocation(), 2, heavyBag.getLastUpdated(), true)),
                 "equipment quantities and condition can be updated");
         assertEquals("Low Stock",
                 inventory.find(heavyBag.getEquipmentId()).getStockStatus(),
                 "stock at the reorder level is Low Stock");
-        assertTrue(inventory.update(new Equipment(heavyBag.getEquipmentId(),
+        assertTrue(inventory.update(facilitiesSession, new Equipment(heavyBag.getEquipmentId(),
                 heavyBag.getName(), heavyBag.getCategory(), 0, "Damaged",
                 heavyBag.getLocation(), 2, heavyBag.getLastUpdated(), true)),
                 "equipment can be updated to zero quantity and damaged condition");
@@ -408,15 +454,16 @@ public final class WorkflowServicesTest {
                 inventory.find(heavyBag.getEquipmentId()).getStockStatus(),
                 "zero quantity is Out of Stock");
         FacilitiesService equipmentIssues = new FacilitiesService();
-        assertTrue(equipmentIssues.addIssue("I002", "Torn heavy bag",
-                "Equipment", "High", "Facilities Officer", LocalDate.now(),
-                heavyBag.getEquipmentId()),
+        assertTrue(equipmentIssues.addIssue(facilitiesSession, "I002", "",
+                "Facilities Officer", "Equipment", "Torn heavy bag",
+                heavyBag.getEquipmentId(), "Dojo A", "High", LocalDate.now(),
+                FacilityIssue.OPEN, "", "", null),
                 "facility issues can reference inventory equipment");
         assertTrue(inventory.isReferencedByIssue(heavyBag.getEquipmentId()),
                 "equipment issue references are detected");
-        assertTrue(!inventory.delete(heavyBag.getEquipmentId()),
+        assertTrue(!inventory.delete(facilitiesSession, heavyBag.getEquipmentId()),
                 "equipment referenced by an issue cannot be deleted");
-        assertTrue(inventory.deactivate(heavyBag.getEquipmentId()),
+        assertTrue(inventory.deactivate(facilitiesSession, heavyBag.getEquipmentId()),
                 "referenced equipment can be deactivated instead of deleted");
         assertTrue(!inventory.find(heavyBag.getEquipmentId()).isActive(),
                 "deactivation is persisted");
@@ -453,7 +500,7 @@ public final class WorkflowServicesTest {
                 "Farah Officer", "farah.officer", "coursework-pass", "");
         assertTrue(newFacilitiesOfficer.getUserId().matches("FAC\\d{3,}"),
                 "facilities officer IDs are generated with the FAC prefix");
-        assertTrue(new FacilitiesService().addIssue("I003", "INS001",
+        assertTrue(new FacilitiesService().addIssue(facilitiesSession, "I003", "INS001",
                 "Sam Instructor", "Plumbing", "Water leak in studio",
                 "", "Studio 2", "High", LocalDate.now(), FacilityIssue.OPEN,
                 newFacilitiesOfficer.getUserId(), "", null),
@@ -588,7 +635,26 @@ public final class WorkflowServicesTest {
                 "legacy equipment receives a safe condition default");
         assertEquals("Not specified", migratedEquipment.getLocation(),
                 "legacy equipment receives a safe location default");
+        assertEquals(originalUsers, Files.readString(data.resolve("users.txt"),
+                StandardCharsets.UTF_8),
+                "schema migration preserves user records before optional demo seeding");
         new DataMigrationService().seedDemoData();
+        List<String> seededUsers = Files.readAllLines(data.resolve("users.txt"));
+        assertTrue(countRole(seededUsers, "Manager") >= 1,
+                "demo seeding supplies a Manager account");
+        assertTrue(countRole(seededUsers, "Administrator") >= 2,
+                "demo seeding supplies two Administrator accounts");
+        assertTrue(countRole(seededUsers, "Student") >= 6,
+                "demo seeding supplies six Student accounts");
+        assertTrue(countRole(seededUsers, "Instructor") >= 4,
+                "demo seeding supplies four Instructor accounts");
+        assertTrue(countRole(seededUsers, "Facilities Officer") >= 2,
+                "demo seeding supplies two Facilities Officers");
+        assertTrue(countRole(seededUsers, "Attendance Officer") >= 1,
+                "demo seeding supplies an Attendance Officer");
+        assertTrue(Arrays.asList(originalUsers.trim().split("\\R"))
+                .stream().allMatch(seededUsers::contains),
+                "demo seeding preserves existing valid accounts");
         List<String> migratedClasses = Files.readAllLines(data.resolve("classes.txt"));
         String[] migratedLegacyClass = migratedClasses.stream()
                 .filter(line -> line.startsWith("C009,"))
@@ -648,6 +714,48 @@ public final class WorkflowServicesTest {
         assertTrue(Files.readAllLines(data.resolve("attendance.txt")).stream()
                 .anyMatch(line -> line.matches("S\\d+,CLS\\d+,\\d{4}-\\d{2}-\\d{2},(Present|Late),.*")),
                 "migration seeds class-linked demo attendance");
+        assertTrue(Files.readAllLines(data.resolve("attendance.txt")).stream()
+                .anyMatch(line -> line.matches("S\\d+,CLS\\d+,\\d{4}-\\d{2}-\\d{2},Absent,.*")),
+                "demo attendance includes class-linked absences");
+        assertTrue(Files.readAllLines(data.resolve("bookings.txt")).stream()
+                .anyMatch(line -> line.endsWith(",Cancelled")),
+                "demo seeding includes cancelled booking history");
+        assertTrue(Files.readAllLines(data.resolve("bookings.txt")).stream()
+                .anyMatch(line -> line.endsWith(",Rescheduled")),
+                "demo seeding includes rescheduled booking history");
+        assertTrue(Files.readAllLines(data.resolve("payments.txt")).stream()
+                .filter(line -> line.split(",", -1).length == 8)
+                .map(line -> line.split(",", -1)[5].substring(0, 4))
+                .distinct().count() >= 2,
+                "demo payments span multiple years");
+        List<String> seededEquipment = Files.readAllLines(
+                data.resolve("equipment.txt"));
+        assertTrue(seededEquipment.stream().map(WorkflowServicesTest::stockStatus)
+                .anyMatch("In Stock"::equals)
+                && seededEquipment.stream().map(WorkflowServicesTest::stockStatus)
+                        .anyMatch("Low Stock"::equals)
+                && seededEquipment.stream().map(WorkflowServicesTest::stockStatus)
+                        .anyMatch("Out of Stock"::equals),
+                "demo equipment covers all stock levels");
+        List<String> seededIssueRows = Files.readAllLines(data.resolve("issues.txt"));
+        for (String expectedStatus : Arrays.asList("Open", "In Progress", "Resolved")) {
+            assertTrue(seededIssueRows.stream().anyMatch(line -> {
+                String[] fields = line.split(",", -1);
+                return fields.length >= 13
+                        && expectedStatus.equalsIgnoreCase(fields[9]);
+            }), "demo issues cover " + expectedStatus + " status");
+        }
+        Map<String, List<String>> seededSnapshot = new LinkedHashMap<>();
+        for (String file : DATA_FILES) {
+            seededSnapshot.put(file, Files.readAllLines(data.resolve(file)));
+        }
+        new DataMigrationService().seedDemoData();
+        for (Map.Entry<String, List<String>> snapshot : seededSnapshot.entrySet()) {
+            assertEquals(snapshot.getValue(),
+                    Files.readAllLines(data.resolve(snapshot.getKey())),
+                    "re-running demo seeding is idempotent for "
+                    + snapshot.getKey());
+        }
         List<String> migratedIssues = Files.readAllLines(data.resolve("issues.txt"));
         String[] migratedLegacyIssue = migratedIssues.stream()
                 .filter(line -> line.startsWith("I009,"))
@@ -700,11 +808,9 @@ public final class WorkflowServicesTest {
         assertEquals(attendanceAfterMigration,
                 Files.readAllLines(data.resolve("attendance.txt")),
                 "re-running migration preserves attendance");
-        assertEquals(originalUsers, Files.readString(data.resolve("users.txt"),
-                StandardCharsets.UTF_8), "migration does not modify user credentials");
         List<String> migratedPayments = Files.readAllLines(
                 data.resolve("payments.txt"), StandardCharsets.UTF_8);
-        assertEquals(2, migratedPayments.size(),
+        assertTrue(migratedPayments.size() >= 2,
                 "legacy payment migration preserves existing and legacy records");
         assertTrue(migratedPayments.stream()
                 .allMatch(line -> line.split(",", -1).length == 8),
@@ -736,6 +842,30 @@ public final class WorkflowServicesTest {
             }
         }
         return false;
+    }
+
+    private static long countRole(List<String> users, String role) {
+        return users.stream().filter(line -> {
+            String[] fields = line.split(",", -1);
+            return fields.length >= 5 && role.equalsIgnoreCase(fields[4].trim());
+        }).count();
+    }
+
+    private static String stockStatus(String row) {
+        String[] fields = row.split(",", -1);
+        if (fields.length < 7) {
+            return "";
+        }
+        try {
+            int quantity = Integer.parseInt(fields[3].trim());
+            int reorderLevel = Integer.parseInt(fields[6].trim());
+            if (quantity == 0) {
+                return "Out of Stock";
+            }
+            return quantity <= reorderLevel ? "Low Stock" : "In Stock";
+        } catch (NumberFormatException ex) {
+            return "";
+        }
     }
 
     private static void assertEquals(Object expected, Object actual, String message) {

@@ -28,16 +28,13 @@ public class FacilitiesService {
             "Low", "Medium", "High", "Critical");
 
     public boolean addIssue(String issueId, String description) {
-        return addIssue(issueId, description, "Other", "Medium",
-                "Unknown", LocalDate.now(), "");
+        throw sessionRequired();
     }
 
     public boolean addIssue(String issueId, String description, String category,
             String priority, String reportedBy, LocalDate reportedDate,
             String relatedEquipmentId) {
-        return addIssue(issueId, "", reportedBy, category, description,
-                relatedEquipmentId, "Not specified", priority, reportedDate,
-                FacilityIssue.OPEN, "", "", null);
+        throw sessionRequired();
     }
 
     public boolean addIssue(String issueId, String reporterId, String reportedBy,
@@ -45,6 +42,25 @@ public class FacilitiesService {
             String location, String priority, LocalDate reportedDate,
             String status, String assignedTo, String resolutionNotes,
             LocalDate resolvedDate) {
+        throw sessionRequired();
+    }
+
+    public boolean addIssue(SessionContext session, String issueId,
+            String reporterId, String reportedBy, String category,
+            String description, String relatedEquipmentId, String location,
+            String priority, LocalDate reportedDate, String status,
+            String assignedTo, String resolutionNotes, LocalDate resolvedDate) {
+        requireFacilitiesOfficer(session);
+        return addIssueInternal(issueId, reporterId, reportedBy, category,
+                description, relatedEquipmentId, location, priority,
+                reportedDate, status, assignedTo, resolutionNotes, resolvedDate);
+    }
+
+    private boolean addIssueInternal(String issueId, String reporterId,
+            String reportedBy, String category, String description,
+            String relatedEquipmentId, String location, String priority,
+            LocalDate reportedDate, String status, String assignedTo,
+            String resolutionNotes, LocalDate resolvedDate) {
         if (blank(issueId) || blank(description) || blank(category)
                 || blank(priority) || blank(reportedBy) || blank(status)
                 || reportedDate == null || reportedDate.isAfter(LocalDate.now())
@@ -95,7 +111,7 @@ public class FacilitiesService {
             SessionContext session, String query) {
         requireInstructor(session);
         String instructorId = session.getUserId();
-        return getIssues(null, null, null, query).stream()
+        return readIssues(null, null, null, query).stream()
                 .filter(issue -> instructorId.equalsIgnoreCase(issue.getReporterId()))
                 .collect(java.util.stream.Collectors.toList());
     }
@@ -104,11 +120,18 @@ public class FacilitiesService {
             String description, String equipmentId, String location,
             String priority) {
         requireInstructor(session);
+        return createInstructorIssue(session, IdGenerator.nextId("I"), category,
+                description, equipmentId, location, priority);
+    }
+
+    public boolean createInstructorIssue(SessionContext session, String issueId,
+            String category, String description, String equipmentId,
+            String location, String priority) {
+        requireInstructor(session);
         if (blank(category) || blank(description) || blank(priority)) {
             return false;
         }
-        String issueId = IdGenerator.nextId("I");
-        return addIssue(issueId, session.getUserId(), session.getFullName(),
+        return addIssueInternal(issueId, session.getUserId(), session.getFullName(),
                 category, description, equipmentId, location, priority,
                 LocalDate.now(), FacilityIssue.OPEN, "", "", null);
     }
@@ -131,7 +154,7 @@ public class FacilitiesService {
                 existing.getReportedDate(), existing.getStatus(),
                 existing.getAssignedTo(), existing.getResolutionNotes(),
                 existing.getResolvedDate());
-        return updateIssue(updated);
+        return updateIssueInternal(updated);
     }
 
     public boolean withdrawInstructorIssue(SessionContext session, String issueId) {
@@ -143,16 +166,22 @@ public class FacilitiesService {
         return existing != null
                 && FacilityIssue.OPEN.equals(existing.getStatus())
                 && blank(existing.getAssignedTo())
-                && deleteIssue(existing.getIssueId());
+                && deleteIssueInternal(existing.getIssueId());
     }
 
     public boolean addEquipment(String equipmentId, String equipmentName) {
+        throw sessionRequired();
+    }
+
+    public boolean addEquipment(SessionContext session, String equipmentId,
+            String equipmentName) {
+        requireFacilitiesOfficer(session);
         if (blank(equipmentId) || blank(equipmentName)) {
             return false;
         }
         try {
-            new EquipmentService().addWithId(equipmentId, equipmentName,
-                    "Other", 0, "Good", "Not specified", 0, true);
+            new EquipmentService().addWithId(session, equipmentId,
+                    equipmentName, "Other", 0, "Good", "Not specified", 0, true);
             return true;
         } catch (IllegalArgumentException ex) {
             return false;
@@ -160,10 +189,21 @@ public class FacilitiesService {
     }
 
     public List<FacilityIssue> getIssues(String status, String query) {
-        return getIssues(status, null, null, query);
+        throw sessionRequired();
     }
 
     public List<FacilityIssue> getIssues(String status, String category,
+            String priority, String query) {
+        throw sessionRequired();
+    }
+
+    public List<FacilityIssue> getIssues(SessionContext session, String status,
+            String category, String priority, String query) {
+        requireFacilitiesOfficer(session);
+        return readIssues(status, category, priority, query);
+    }
+
+    private List<FacilityIssue> readIssues(String status, String category,
             String priority, String query) {
         List<FacilityIssue> issues = new ArrayList<>();
         String filter = query == null ? "" : query.trim().toLowerCase();
@@ -200,6 +240,15 @@ public class FacilitiesService {
     }
 
     public boolean updateIssue(FacilityIssue updated) {
+        throw sessionRequired();
+    }
+
+    public boolean updateIssue(SessionContext session, FacilityIssue updated) {
+        requireFacilitiesOfficer(session);
+        return updateIssueInternal(updated);
+    }
+
+    private boolean updateIssueInternal(FacilityIssue updated) {
         if (updated == null || blank(updated.getIssueId())
                 || blank(updated.getDescription())
                 || !CATEGORIES.contains(updated.getCategory())
@@ -211,7 +260,7 @@ public class FacilitiesService {
                 || containsDelimiter(updated.getResolutionNotes())) {
             return false;
         }
-        FacilityIssue existing = getIssues(null, null).stream()
+        FacilityIssue existing = readIssues(null, null, null, "").stream()
                 .filter(issue -> issue.getIssueId()
                         .equalsIgnoreCase(updated.getIssueId()))
                 .findFirst().orElse(null);
@@ -265,6 +314,15 @@ public class FacilitiesService {
     }
 
     public boolean deleteIssue(String issueId) {
+        throw sessionRequired();
+    }
+
+    public boolean deleteIssue(SessionContext session, String issueId) {
+        requireFacilitiesOfficer(session);
+        return deleteIssueInternal(issueId);
+    }
+
+    private boolean deleteIssueInternal(String issueId) {
         if (blank(issueId)) {
             return false;
         }
@@ -288,14 +346,20 @@ public class FacilitiesService {
 
     public boolean updateIssueStatus(String issueId, String status,
             String resolutionNotes, LocalDate resolvedDate) {
-        FacilityIssue existing = getIssues(null, null).stream()
+        throw sessionRequired();
+    }
+
+    public boolean updateIssueStatus(SessionContext session, String issueId,
+            String status, String resolutionNotes, LocalDate resolvedDate) {
+        requireFacilitiesOfficer(session);
+        FacilityIssue existing = readIssues(null, null, null, "").stream()
                 .filter(issue -> issue.getIssueId()
                         .equalsIgnoreCase(issueId == null ? "" : issueId.trim()))
                 .findFirst().orElse(null);
         if (existing == null) {
             return false;
         }
-        return updateIssue(new FacilityIssue(existing.getIssueId(),
+        return updateIssueInternal(new FacilityIssue(existing.getIssueId(),
                 existing.getReporterId(), existing.getReportedBy(),
                 existing.getCategory(), existing.getDescription(),
                 existing.getRelatedEquipmentId(), existing.getLocation(),
@@ -335,10 +399,7 @@ public class FacilitiesService {
     }
 
     public void viewIssues() {
-        for (FacilityIssue issue : getIssues(null, null)) {
-            System.out.println(issue.getIssueId() + " | "
-                    + issue.getDescription() + " | " + issue.getStatus());
-        }
+        System.out.println("Use the Facilities Officer dashboard to view issues.");
     }
 
     private boolean blank(String value) {
@@ -349,6 +410,30 @@ public class FacilitiesService {
         return blank(officerId) || new DropdownService()
                 .getFacilitiesOfficerOptions().stream()
                 .anyMatch(item -> item.getId().equalsIgnoreCase(officerId.trim()));
+    }
+
+    private void requireFacilitiesOfficer(SessionContext session) {
+        if (session == null || !(session.hasRole("Facilities Officer")
+                || session.hasRole("FacilitiesOfficer"))
+                || blank(session.getUserId())) {
+            throw new IllegalArgumentException(
+                    "You are not authorised to manage facility issues.");
+        }
+
+        boolean authenticated = new FileManager().readUsers().stream()
+                .anyMatch(user -> ("Facilities Officer".equalsIgnoreCase(user.getRole())
+                        || "FacilitiesOfficer".equalsIgnoreCase(user.getRole()))
+                        && user.getUserId().equalsIgnoreCase(session.getUserId())
+                        && user.getName().equals(session.getFullName()));
+        if (!authenticated) {
+            throw new IllegalArgumentException(
+                    "You are not authorised to manage facility issues.");
+        }
+    }
+
+    private IllegalArgumentException sessionRequired() {
+        return new IllegalArgumentException(
+                "An authenticated session is required for Facilities operations.");
     }
 
     private void requireInstructor(SessionContext session) {

@@ -128,6 +128,6 @@ public class AdminMenuForm extends javax.swing.JFrame {
     }
 
     public static void main(String args[]) {
-        java.awt.EventQueue.invokeLater(() -> new AdminMenuForm().setVisible(true));
+        java.awt.EventQueue.invokeLater(() -> new LoginForm().setVisible(true));
     }
 }

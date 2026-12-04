@@ -13,12 +13,20 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.table.DefaultTableModel;
 import model.FacilityIssue;
+import model.SessionContext;
 import service.FacilitiesService;
 import service.EquipmentService;
 
 public class FacilitiesMenuForm extends javax.swing.JFrame {
 
+    private final SessionContext session;
+
     public FacilitiesMenuForm() {
+        this(new SessionContext("", "", ""));
+    }
+
+    public FacilitiesMenuForm(SessionContext session) {
+        this.session = session;
         UiTheme.applyDefaults();
         initComponents();
         setTitle("SDAMS - Facilities Officer Dashboard");
@@ -74,8 +82,7 @@ public class FacilitiesMenuForm extends javax.swing.JFrame {
                 String.valueOf(new EquipmentService().getAll().size()),
                 "Equipment records"));
         cards.add(UiTheme.createStatCard("Open Issues",
-                String.valueOf(new FacilitiesService()
-                        .getIssues("Open", null).size()),
+                String.valueOf(getOpenIssueCount()),
                 "Awaiting action"));
         dashboardTop.add(cards, BorderLayout.CENTER);
         content.add(dashboardTop, BorderLayout.NORTH);
@@ -87,12 +94,13 @@ public class FacilitiesMenuForm extends javax.swing.JFrame {
         setContentPane(root);
 
         btnEquipment.addActionListener(evt ->
-                new EquipmentManagementForm().setVisible(true));
+                new EquipmentManagementForm(session).setVisible(true));
         btnStockReport.addActionListener(evt ->
                 new EquipmentStockReportForm().setVisible(true));
-        btnIssues.addActionListener(evt -> new FacilityIssueDialog(this).setVisible(true));
+        btnIssues.addActionListener(evt ->
+                new FacilityIssueDialog(this, session).setVisible(true));
         btnOverview.addActionListener(evt -> {
-            FacilitiesMenuForm refreshed = new FacilitiesMenuForm();
+            FacilitiesMenuForm refreshed = new FacilitiesMenuForm(session);
             refreshed.setBounds(getBounds());
             refreshed.setVisible(true);
             dispose();
@@ -125,8 +133,13 @@ public class FacilitiesMenuForm extends javax.swing.JFrame {
                 return false;
             }
         };
-        java.util.List<FacilityIssue> issues = new FacilitiesService()
-                .getIssues(null, null);
+        java.util.List<FacilityIssue> issues;
+        try {
+            issues = new FacilitiesService()
+                    .getIssues(session, null, null, null, null);
+        } catch (IllegalArgumentException ex) {
+            issues = java.util.Collections.emptyList();
+        }
         for (int i = Math.max(0, issues.size() - 5); i < issues.size(); i++) {
             FacilityIssue issue = issues.get(i);
             model.addRow(new Object[]{issue.getDescription(), issue.getCategory(),
@@ -145,14 +158,23 @@ public class FacilitiesMenuForm extends javax.swing.JFrame {
     }
 
     private void refreshDashboard() {
-        FacilitiesMenuForm refreshed = new FacilitiesMenuForm();
+        FacilitiesMenuForm refreshed = new FacilitiesMenuForm(session);
         refreshed.setBounds(getBounds());
         refreshed.setExtendedState(getExtendedState());
         refreshed.setVisible(true);
         dispose();
     }
 
+    private int getOpenIssueCount() {
+        try {
+            return new FacilitiesService()
+                    .getIssues(session, "Open", null, null, null).size();
+        } catch (IllegalArgumentException ex) {
+            return 0;
+        }
+    }
+
     public static void main(String args[]) {
-        java.awt.EventQueue.invokeLater(() -> new FacilitiesMenuForm().setVisible(true));
+        java.awt.EventQueue.invokeLater(() -> new LoginForm().setVisible(true));
     }
 }

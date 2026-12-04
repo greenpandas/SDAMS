@@ -465,16 +465,15 @@ public class InstructorService {
     }
 
     public boolean reportIssue(String issueId, String description) {
-        if (issueId == null || issueId.trim().isEmpty()
+        if (!isAuthenticatedInstructor()
+                || issueId == null || issueId.trim().isEmpty()
                 || description == null || description.trim().isEmpty()
                 || issueId.contains(",") || description.contains(",")
                 || description.contains("\n") || description.contains("\r")) {
             return false;
         }
-        String reporter = instructorId.isEmpty() ? "Instructor"
-                : new DropdownService().getInstructorName(instructorId);
-        return new FacilitiesService().addIssue(issueId, description,
-                "Other", "Medium", reporter, LocalDate.now(), "");
+        return new FacilitiesService().createInstructorIssue(session, issueId,
+                "Other", description, "", "Not specified", "Medium");
     }
 
     public void reportIssue() {

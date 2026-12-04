@@ -12,6 +12,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import model.Equipment;
+import model.SessionContext;
+import filehandling.FileManager;
 
 public final class EquipmentService {
 
@@ -56,12 +58,24 @@ public final class EquipmentService {
 
     public Equipment add(String name, String category, int quantity,
             String condition, String location, int reorderLevel) {
-        String id = IdGenerator.nextId("E");
-        return addWithId(id, name, category, quantity, condition, location,
-                reorderLevel, true);
+        throw sessionRequired();
     }
 
     public Equipment addWithId(String id, String name, String category,
+            int quantity, String condition, String location, int reorderLevel,
+            boolean active) {
+        throw sessionRequired();
+    }
+
+    public Equipment addWithId(SessionContext session, String id, String name,
+            String category, int quantity, String condition, String location,
+            int reorderLevel, boolean active) {
+        requireFacilitiesOfficer(session);
+        return addWithIdInternal(id, name, category, quantity, condition,
+                location, reorderLevel, active);
+    }
+
+    private Equipment addWithIdInternal(String id, String name, String category,
             int quantity, String condition, String location, int reorderLevel,
             boolean active) {
         validate(id, name, category, quantity, condition, location, reorderLevel);
@@ -80,6 +94,15 @@ public final class EquipmentService {
     }
 
     public boolean update(Equipment updated) {
+        throw sessionRequired();
+    }
+
+    public boolean update(SessionContext session, Equipment updated) {
+        requireFacilitiesOfficer(session);
+        return updateInternal(updated);
+    }
+
+    private boolean updateInternal(Equipment updated) {
         if (updated == null) {
             return false;
         }
@@ -109,17 +132,27 @@ public final class EquipmentService {
     }
 
     public boolean deactivate(String equipmentId) {
+        throw sessionRequired();
+    }
+
+    public boolean deactivate(SessionContext session, String equipmentId) {
+        requireFacilitiesOfficer(session);
         Equipment existing = find(equipmentId);
         if (existing == null) {
             return false;
         }
-        return update(new Equipment(existing.getEquipmentId(), existing.getName(),
+        return updateInternal(new Equipment(existing.getEquipmentId(), existing.getName(),
                 existing.getCategory(), existing.getQuantity(),
                 existing.getCondition(), existing.getLocation(),
                 existing.getReorderLevel(), existing.getLastUpdated(), false));
     }
 
     public boolean delete(String equipmentId) {
+        throw sessionRequired();
+    }
+
+    public boolean delete(SessionContext session, String equipmentId) {
+        requireFacilitiesOfficer(session);
         if (blank(equipmentId)) {
             return false;
         }
@@ -282,5 +315,27 @@ public final class EquipmentService {
 
     private boolean blank(String value) {
         return value == null || value.trim().isEmpty();
+    }
+
+    private void requireFacilitiesOfficer(SessionContext session) {
+        if (session == null || !(session.hasRole("Facilities Officer")
+                || session.hasRole("FacilitiesOfficer"))) {
+            throw new IllegalArgumentException(
+                    "You are not authorised to manage equipment.");
+        }
+        boolean authenticated = new FileManager().readUsers().stream()
+                .anyMatch(user -> ("Facilities Officer".equalsIgnoreCase(user.getRole())
+                        || "FacilitiesOfficer".equalsIgnoreCase(user.getRole()))
+                        && user.getUserId().equalsIgnoreCase(session.getUserId())
+                        && user.getName().equals(session.getFullName()));
+        if (!authenticated) {
+            throw new IllegalArgumentException(
+                    "You are not authorised to manage equipment.");
+        }
+    }
+
+    private IllegalArgumentException sessionRequired() {
+        return new IllegalArgumentException(
+                "An authenticated Facilities Officer session is required.");
     }
 }

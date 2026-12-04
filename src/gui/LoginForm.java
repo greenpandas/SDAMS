@@ -261,7 +261,8 @@ public class LoginForm extends javax.swing.JFrame {
         }
         if ("FacilitiesOfficer".equals(role)
                 || "Facilities Officer".equals(role)) {
-            return new FacilitiesMenuForm();
+            return new FacilitiesMenuForm(
+                    model.SessionContext.fromUser(user));
         }
         return null;
     }

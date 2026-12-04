@@ -30,6 +30,7 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableRowSorter;
 import model.FacilityIssue;
+import model.SessionContext;
 import service.FacilitiesService;
 import service.DropdownService;
 import service.IdGenerator;
@@ -37,6 +38,7 @@ import service.IdGenerator;
 public final class FacilityIssueDialog extends JDialog {
 
     private final FacilitiesService service = new FacilitiesService();
+    private final SessionContext session;
     private final JTextField search = new JTextField();
     private final JComboBox<String> statusFilter = new JComboBox<>(
             new String[]{"All statuses", "Open", "In Progress", "Resolved"});
@@ -80,12 +82,19 @@ public final class FacilityIssueDialog extends JDialog {
     private final JLabel resultCount = new JLabel();
     private JButton save = UiTheme.createPrimaryButton("Create Issue");
     private JButton delete = UiTheme.createDangerButton("Delete Issue");
+    private JButton createIssueButton;
     private String selectedIssueId;
     private String originalStatus = FacilityIssue.OPEN;
     private boolean creating;
+    private boolean authorized;
 
     public FacilityIssueDialog(JFrame owner) {
+        this(owner, new SessionContext("", "", ""));
+    }
+
+    public FacilityIssueDialog(JFrame owner, SessionContext session) {
         super(owner, "Facility Issues", true);
+        this.session = session;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         setSize(1240, 760);
         setMinimumSize(new Dimension(1040, 650));
@@ -163,15 +172,15 @@ public final class FacilityIssueDialog extends JDialog {
         root.add(split, BorderLayout.CENTER);
         JPanel actions = new JPanel();
         actions.setOpaque(false);
-        JButton create = UiTheme.createPrimaryButton("New Issue");
+        createIssueButton = UiTheme.createPrimaryButton("New Issue");
         JButton clear = UiTheme.createSecondaryButton("Clear");
         JButton close = UiTheme.createSecondaryButton("Close");
-        UiTheme.setActionButtonSize(create);
+        UiTheme.setActionButtonSize(createIssueButton);
         UiTheme.setActionButtonSize(save);
         UiTheme.setActionButtonSize(delete);
         UiTheme.setActionButtonSize(clear);
         UiTheme.setActionButtonSize(close);
-        actions.add(create);
+        actions.add(createIssueButton);
         actions.add(save);
         actions.add(delete);
         actions.add(clear);
@@ -191,7 +200,8 @@ public final class FacilityIssueDialog extends JDialog {
         categoryFilter.addActionListener(event -> filter());
         priorityFilter.addActionListener(event -> filter());
         reporterFilter.addActionListener(event -> filter());
-        create.addActionListener(event -> prepareNewIssue());
+        createIssueButton.setEnabled(authorized);
+        createIssueButton.addActionListener(event -> prepareNewIssue());
         save.addActionListener(event -> saveIssue());
         delete.addActionListener(event -> deleteIssue());
         clear.addActionListener(event -> clearEditor());
@@ -209,7 +219,17 @@ public final class FacilityIssueDialog extends JDialog {
     private void reload() {
         String selectionToRestore = selectedIssueId;
         model.setRowCount(0);
-        List<FacilityIssue> issues = service.getIssues(null, null, null, null);
+        List<FacilityIssue> issues;
+        try {
+            issues = service.getIssues(session, null, null, null, null);
+            authorized = true;
+        } catch (IllegalArgumentException ex) {
+            authorized = false;
+            resultCount.setText("Sign in as a Facilities Officer to manage issues.");
+            save.setEnabled(false);
+            delete.setEnabled(false);
+            return;
+        }
         String selectedReporter = (String) reporterFilter.getSelectedItem();
         reporterFilter.removeAllItems();
         reporterFilter.addItem("All reporters");
@@ -235,6 +255,7 @@ public final class FacilityIssueDialog extends JDialog {
         for (String reporter : reporters) {
             reporterFilter.addItem(reporter);
         }
+        createIssueButton.setEnabled(authorized);
         if (selectedReporter != null) {
             reporterFilter.setSelectedItem(selectedReporter);
         }
@@ -371,6 +392,9 @@ public final class FacilityIssueDialog extends JDialog {
     }
 
     private void prepareNewIssue() {
+        if (!authorized) {
+            return;
+        }
         try {
             issueId.setText(IdGenerator.nextId("I"));
         } catch (IllegalStateException ex) {
@@ -407,7 +431,7 @@ public final class FacilityIssueDialog extends JDialog {
         }
         int modelRow = table.convertRowIndexToModel(viewRow);
         String id = String.valueOf(model.getValueAt(modelRow, 0));
-        FacilityIssue issue = service.getIssues(null, null, null, null).stream()
+        FacilityIssue issue = service.getIssues(session, null, null, null, null).stream()
                 .filter(row -> row.getIssueId().equalsIgnoreCase(id))
                 .findFirst().orElse(null);
         if (issue == null) {
@@ -495,14 +519,14 @@ public final class FacilityIssueDialog extends JDialog {
         boolean saved;
         try {
             saved = creating
-                    ? service.addIssue(updated.getIssueId(), updated.getReporterId(),
+                    ? service.addIssue(session, updated.getIssueId(), updated.getReporterId(),
                             updated.getReportedBy(), updated.getCategory(),
                             updated.getDescription(), updated.getRelatedEquipmentId(),
                             updated.getLocation(), updated.getPriority(),
                             updated.getReportedDate(), updated.getStatus(),
                             updated.getAssignedTo(), updated.getResolutionNotes(),
                             updated.getResolvedDate())
-                    : service.updateIssue(updated);
+                    : service.updateIssue(session, updated);
         } catch (IllegalStateException | IllegalArgumentException ex) {
             warn("The issue could not be saved: " + ex.getMessage());
             return;
@@ -547,7 +571,7 @@ public final class FacilityIssueDialog extends JDialog {
                 JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
             return;
         }
-        if (!service.deleteIssue(selectedIssueId)) {
+        if (!service.deleteIssue(session, selectedIssueId)) {
             warn("The issue could not be deleted.");
             return;
         }

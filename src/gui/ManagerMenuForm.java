@@ -132,6 +132,6 @@ public class ManagerMenuForm extends javax.swing.JFrame {
     }
 
     public static void main(String args[]) {
-        java.awt.EventQueue.invokeLater(() -> new ManagerMenuForm().setVisible(true));
+        java.awt.EventQueue.invokeLater(() -> new LoginForm().setVisible(true));
     }
 }

@@ -58,11 +58,308 @@ public final class DataMigrationService {
 
     public void seedDemoData() {
         try {
-            seedRelativeSchedules(read("classes.txt"), read("users.txt"),
+            Files.createDirectories(BACKUPS);
+            for (String file : Arrays.asList("users.txt", "classes.txt",
+                    "bookings.txt", "ratings.txt", "attendance.txt",
+                    "payments.txt", "equipment.txt", "issues.txt",
+                    "instructor-profiles.txt", "id-sequences.txt")) {
+                backup(file);
+            }
+            List<String> users = ensureDemoUsers(read("users.txt"));
+            writeSeedFile("users.txt", users, read("users.txt"));
+            ensureInstructorProfiles(users);
+            seedRelativeSchedules(read("classes.txt"), users,
                     read("ratings.txt"), read("attendance.txt"));
+            seedBookingStatuses(users, read("classes.txt"),
+                    read("bookings.txt"));
+            seedDemoPayments(users, read("classes.txt"), read("payments.txt"));
+            seedDemoEquipment();
+            seedDemoIssues(users, read("equipment.txt"), read("issues.txt"));
         } catch (IOException ex) {
             throw new IllegalStateException("Demo data could not be seeded.", ex);
         }
+    }
+
+    private List<String> ensureDemoUsers(List<String> users) {
+        List<String> result = new ArrayList<>(users);
+        ensureRoleUsers(result, "Manager", "MGR", 1,
+                Arrays.asList("Mei Lin Tan"));
+        ensureRoleUsers(result, "Administrator", "ADM", 2,
+                Arrays.asList("Aria Lim", "Khairul Azman"));
+        ensureRoleUsers(result, "Student", "S", 6,
+                Arrays.asList("Aiman Hakim", "Siti Nur Aisyah",
+                        "Farah Nadira", "Daniel Wong", "Nur Izzati",
+                        "Ravi Kumar"));
+        ensureRoleUsers(result, "Instructor", "INS", 4,
+                Arrays.asList("Nadia Farhana", "Chong Wei Jun",
+                        "Daniel Kumar", "Saraswathy Devi"));
+        ensureRoleUsers(result, "Facilities Officer", "FAC", 2,
+                Arrays.asList("Lee Pei Shan", "Muhammad Faiz"));
+        ensureRoleUsers(result, "Attendance Officer", "ATT", 1,
+                Arrays.asList("Afiqah Rahman"));
+        return result;
+    }
+
+    private void ensureRoleUsers(List<String> users, String role, String prefix,
+            int minimum, List<String> demoNames) {
+        int existing = userIds(users, role).size();
+        int nameIndex = existing;
+        while (existing < minimum) {
+            String name = demoNames.get(nameIndex % demoNames.size());
+            String base = "demo." + name.toLowerCase(Locale.ROOT)
+                    .replaceAll("[^a-z0-9]+", ".");
+            String username = base;
+            int suffix = 2;
+            while (usernameExists(users, username)) {
+                username = base + suffix++;
+            }
+            String id = IdGenerator.nextId(prefix);
+            IdGenerator.commitId(prefix, id);
+            users.add(String.join(",", id, username, "DemoSDAMS-Only!",
+                    name, role));
+            existing++;
+            nameIndex++;
+        }
+    }
+
+    private boolean usernameExists(List<String> users, String username) {
+        for (String line : users) {
+            String[] fields = line.split(",", -1);
+            if (fields.length >= 2
+                    && fields[1].trim().equalsIgnoreCase(username)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void ensureInstructorProfiles(List<String> users) throws IOException {
+        List<String> existing = read("instructor-profiles.txt");
+        List<String> profiles = new ArrayList<>(existing);
+        List<String> specializations = Arrays.asList("Karate", "Judo",
+                "Taekwondo", "MMA", "Self-Defence");
+        for (String instructorId : userIds(users, "Instructor")) {
+            boolean present = profiles.stream().anyMatch(line ->
+                    line.split(",", -1)[0].trim()
+                            .equalsIgnoreCase(instructorId));
+            if (!present) {
+                profiles.add(instructorId + ","
+                        + specializations.get(profiles.size()
+                                % specializations.size()));
+            }
+        }
+        writeSeedFile("instructor-profiles.txt", profiles, existing);
+    }
+
+    private void seedDemoPayments(List<String> users, List<String> classes,
+            List<String> existing) throws IOException {
+        List<String> students = userIds(users, "Student");
+        if (students.isEmpty()) {
+            return;
+        }
+        List<String> rows = new ArrayList<>(existing);
+        LocalDate today = LocalDate.now();
+        List<LocalDate> dates = Arrays.asList(today.minusMonths(2),
+                today.minusMonths(1), today.minusYears(1).minusMonths(3),
+                today.minusYears(1));
+        List<String> purposes = Arrays.asList("Membership", "Class Fee",
+                "Equipment Fee", "Other");
+        List<String> methods = Arrays.asList("Cash", "Card",
+                "Bank Transfer", "E-Wallet");
+        String classId = firstClassId(classes, "Scheduled");
+        for (int index = 0; index < dates.size(); index++) {
+            LocalDate date = dates.get(index);
+            boolean periodExists = rows.stream().anyMatch(line -> {
+                String[] fields = line.split(",", -1);
+                if (fields.length != 8) {
+                    return false;
+                }
+                try {
+                    LocalDate stored = LocalDate.parse(fields[5].trim());
+                    return stored.getYear() == date.getYear()
+                            && stored.getMonth() == date.getMonth();
+                } catch (RuntimeException ex) {
+                    return false;
+                }
+            });
+            if (periodExists) {
+                continue;
+            }
+            String paymentId = IdGenerator.nextId("PAY");
+            IdGenerator.commitId("PAY", paymentId);
+            String selectedClass = "Class Fee".equals(purposes.get(index))
+                    ? classId : "";
+            rows.add(String.join(",", paymentId,
+                    students.get(index % students.size()), purposes.get(index),
+                    selectedClass, new String[]{"45.00", "80.00", "35.50",
+                        "60.00"}[index], date.toString(), methods.get(index),
+                    "Demo payment record"));
+        }
+        writeSeedFile("payments.txt", rows, existing);
+    }
+
+    private String firstClassId(List<String> classes, String status) {
+        for (String line : classes) {
+            String[] fields = line.split(",", -1);
+            if (fields.length > 6
+                    && status.equalsIgnoreCase(fields[6].trim())) {
+                return fields[0].trim();
+            }
+        }
+        return "";
+    }
+
+    private void seedDemoEquipment() throws IOException {
+        List<String> existing = read("equipment.txt");
+        List<String> rows = new ArrayList<>(existing);
+        List<String> wantedStatuses = Arrays.asList(
+                "In Stock", "Low Stock", "Out of Stock");
+        List<String[]> examples = Arrays.asList(
+                new String[]{"Training Focus Pads", "Training Equipment",
+                    "12", "Good", "Main Training Hall", "3"},
+                new String[]{"Protective Head Guards", "Protective Gear",
+                    "2", "Fair", "Equipment Store", "4"},
+                new String[]{"First Aid Kits", "Safety Equipment",
+                    "0", "Good", "Reception", "2"});
+        for (int index = 0; index < wantedStatuses.size(); index++) {
+            String stockStatus = wantedStatuses.get(index);
+            boolean exists = rows.stream().anyMatch(line ->
+                    stockStatus.equals(stockStatus(line)));
+            if (exists) {
+                continue;
+            }
+            String id = IdGenerator.nextId("E");
+            IdGenerator.commitId("E", id);
+            String[] item = examples.get(index);
+            rows.add(String.join(",", id, item[0], item[1], item[2],
+                    item[3], item[4], item[5], LocalDate.now().toString(),
+                    "Active"));
+        }
+        writeSeedFile("equipment.txt", rows, existing);
+    }
+
+    private String stockStatus(String row) {
+        String[] fields = row.split(",", -1);
+        if (fields.length < 4) {
+            return "";
+        }
+        try {
+            int quantity = Integer.parseInt(fields[3].trim());
+            int reorder = fields.length > 6
+                    ? Integer.parseInt(fields[6].trim()) : 0;
+            if (quantity == 0) {
+                return "Out of Stock";
+            }
+            return quantity <= reorder ? "Low Stock" : "In Stock";
+        } catch (NumberFormatException ex) {
+            return "";
+        }
+    }
+
+    private void seedDemoIssues(List<String> users, List<String> equipment,
+            List<String> existing) throws IOException {
+        List<String> instructors = userIds(users, "Instructor");
+        List<String> officers = userIds(users, "Facilities Officer");
+        if (instructors.isEmpty() || officers.isEmpty()) {
+            return;
+        }
+        List<String> rows = new ArrayList<>(existing);
+        List<String> statuses = new ArrayList<>();
+        for (String line : rows) {
+            String[] fields = line.split(",", -1);
+            if (fields.length >= 13) {
+                statuses.add(fields[9].trim());
+            }
+        }
+        List<String> targetStatuses = Arrays.asList("Open", "In Progress", "Resolved");
+        List<String> descriptions = Arrays.asList("Loose mat edge in training hall",
+                "Equipment inspection in progress", "Repaired wall-mounted pads");
+        for (int index = 0; index < targetStatuses.size(); index++) {
+            String status = targetStatuses.get(index);
+            if (statuses.stream().anyMatch(status::equalsIgnoreCase)) {
+                continue;
+            }
+            String issueId = IdGenerator.nextId("I");
+            IdGenerator.commitId("I", issueId);
+            String equipmentId = firstEquipmentId(equipment);
+            String assigned = "Open".equals(status) ? "" : officers.get(0);
+            String notes = "Resolved".equals(status)
+                    ? "Replaced the damaged fixture." : "";
+            String resolvedDate = "Resolved".equals(status)
+                    ? LocalDate.now().toString() : "";
+            rows.add(String.join(",", issueId, instructors.get(index),
+                    userName(users, instructors.get(index)), "Safety",
+                    descriptions.get(index), equipmentId, "Main Training Hall",
+                    "High", LocalDate.now().toString(), status, assigned, notes,
+                    resolvedDate));
+        }
+        writeSeedFile("issues.txt", rows, existing);
+    }
+
+    private String firstEquipmentId(List<String> rows) {
+        for (String line : rows) {
+            String[] fields = line.split(",", -1);
+            if (fields.length >= 9 && "Active".equalsIgnoreCase(fields[8].trim())) {
+                return fields[0].trim();
+            }
+        }
+        return "";
+    }
+
+    private String userName(List<String> users, String id) {
+        for (String line : users) {
+            String[] fields = line.split(",", -1);
+            if (fields.length >= 4
+                    && fields[0].trim().equalsIgnoreCase(id)) {
+                return fields[3].trim();
+            }
+        }
+        return "Instructor";
+    }
+
+    private void seedBookingStatuses(List<String> users, List<String> classes,
+            List<String> existing) throws IOException {
+        List<String> students = userIds(users, "Student");
+        if (students.size() < 3) {
+            return;
+        }
+        List<String> rows = new ArrayList<>(existing);
+        String scheduled = firstClassId(classes, "Scheduled");
+        String completed = firstClassId(classes, "Completed");
+        if (!scheduled.isEmpty() && !hasBookingStatus(rows, "Cancelled")) {
+            String student = availableStudent(rows, students, scheduled);
+            if (student != null) {
+                rows.add(student + "," + scheduled + ",Cancelled");
+            }
+        }
+        if (!completed.isEmpty() && !scheduled.isEmpty()
+                && !hasBookingStatus(rows, "Rescheduled")) {
+            String student = availableStudent(rows, students, completed);
+            if (student != null) {
+                rows.add(student + "," + completed + ",Rescheduled");
+                if (!hasStudentClass(rows, student, scheduled)) {
+                    rows.add(student + "," + scheduled + ",Booked");
+                }
+            }
+        }
+        writeSeedFile("bookings.txt", rows, existing);
+    }
+
+    private String availableStudent(List<String> bookings,
+            List<String> students, String classId) {
+        for (String student : students) {
+            if (!hasStudentClass(bookings, student, classId)) {
+                return student;
+            }
+        }
+        return null;
+    }
+
+    private boolean hasBookingStatus(List<String> rows, String status) {
+        return rows.stream().anyMatch(line -> {
+            String[] fields = line.split(",", -1);
+            return fields.length >= 3 && status.equalsIgnoreCase(fields[2].trim());
+        });
     }
 
     private List<String> migrateClasses(List<String> rows) {
@@ -379,6 +676,7 @@ public final class DataMigrationService {
             String instructorId = instructors.get(index % instructors.size());
             String studentOne = students.get((index * 2) % students.size());
             String studentTwo = students.get((index * 2 + 1) % students.size());
+            String studentThree = students.get((index * 2 + 2) % students.size());
             LocalDate date = LocalDate.now().minusDays(index + 1);
             String className = entry.getValue().get(0);
             classes.add(classId + "," + className + "," + date
@@ -386,11 +684,17 @@ public final class DataMigrationService {
                     + ",60,Completed,20,Main Training Hall");
             addBooking(bookings, studentOne, classId);
             addBooking(bookings, studentTwo, classId);
+            addBooking(bookings, studentThree, classId);
             attendance.add(studentOne + "," + classId + "," + date
                     + ",Present," + LocalDateTime.now());
             if (!studentOne.equalsIgnoreCase(studentTwo)) {
                 attendance.add(studentTwo + "," + classId + "," + date
                         + ",Late," + LocalDateTime.now());
+            }
+            if (!studentThree.equalsIgnoreCase(studentOne)
+                    && !studentThree.equalsIgnoreCase(studentTwo)) {
+                attendance.add(studentThree + "," + classId + "," + date
+                        + ",Absent," + LocalDateTime.now());
             }
             ratings.add(studentOne + "," + instructorId + "," + classId
                     + ",5," + LocalDateTime.now());

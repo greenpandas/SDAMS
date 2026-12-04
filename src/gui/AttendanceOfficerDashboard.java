@@ -375,6 +375,6 @@ public class AttendanceOfficerDashboard extends JFrame {
 
     public static void main(String[] args) {
         java.awt.EventQueue.invokeLater(()
-                -> new AttendanceOfficerDashboard().setVisible(true));
+                -> new LoginForm().setVisible(true));
     }
 }

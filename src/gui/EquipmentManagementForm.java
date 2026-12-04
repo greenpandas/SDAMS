@@ -24,12 +24,14 @@ import javax.swing.event.DocumentListener;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.table.DefaultTableModel;
 import model.Equipment;
+import model.SessionContext;
 import service.EquipmentService;
 import service.IdGenerator;
 
 public final class EquipmentManagementForm extends JFrame {
 
     private final EquipmentService service = new EquipmentService();
+    private final SessionContext session;
     private final DefaultTableModel model = new DefaultTableModel(new Object[]{
         "Equipment ID", "Name", "Category", "Quantity", "Condition",
         "Location", "Reorder Level", "Last Updated", "Stock Status", "Active"
@@ -72,6 +74,11 @@ public final class EquipmentManagementForm extends JFrame {
     private boolean loading;
 
     public EquipmentManagementForm() {
+        this(new SessionContext("", "", ""));
+    }
+
+    public EquipmentManagementForm(SessionContext session) {
+        this.session = session;
         UiTheme.applyDefaults();
         setTitle("SDAMS - Equipment Management");
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
@@ -308,7 +315,7 @@ public final class EquipmentManagementForm extends JFrame {
 
     private void saveRecord() {
         try {
-            service.addWithId(id.getText(), name.getText(),
+            service.addWithId(session, id.getText(), name.getText(),
                     (String) category.getSelectedItem(), (Integer) quantity.getValue(),
                     (String) condition.getSelectedItem(), location.getText(),
                     (Integer) reorderLevel.getValue(),
@@ -333,7 +340,7 @@ public final class EquipmentManagementForm extends JFrame {
                     (String) condition.getSelectedItem(), location.getText(),
                     (Integer) reorderLevel.getValue(), LocalDate.now(),
                     "Active".equals(active.getSelectedItem()));
-            if (!service.update(updated)) {
+            if (!service.update(session, updated)) {
                 JOptionPane.showMessageDialog(this,
                         "The equipment record was not found. Refresh and retry.",
                         "Equipment", JOptionPane.ERROR_MESSAGE);
@@ -360,7 +367,7 @@ public final class EquipmentManagementForm extends JFrame {
             return;
         }
         try {
-            if (service.deactivate(id.getText())) {
+            if (service.deactivate(session, id.getText())) {
                 JOptionPane.showMessageDialog(this,
                         "Equipment deactivated successfully.", "Equipment",
                         JOptionPane.INFORMATION_MESSAGE);
@@ -392,7 +399,7 @@ public final class EquipmentManagementForm extends JFrame {
                         "Deletion Restricted", JOptionPane.WARNING_MESSAGE);
                 return;
             }
-            if (service.delete(selectedId)) {
+            if (service.delete(session, selectedId)) {
                 JOptionPane.showMessageDialog(this,
                         "Equipment deleted successfully.", "Equipment",
                         JOptionPane.INFORMATION_MESSAGE);

@@ -401,6 +401,6 @@ public class PaymentManagementForm extends JFrame {
 
     public static void main(String[] args) {
         java.awt.EventQueue.invokeLater(() ->
-                new PaymentManagementForm().setVisible(true));
+                new LoginForm().setVisible(true));
     }
 }
